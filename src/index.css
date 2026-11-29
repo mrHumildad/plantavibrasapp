@@ -1,0 +1,49 @@
+:root {
+  --accent: #b8fe1eff;
+  --dark: rgb(79, 79, 3);
+  --white: rgb(240, 244, 237);
+  --black: rgb(3, 34, 1);
+  --red: #a71d31ff;
+  --gradient-top: linear-gradient(0deg, #b8fe1eff, #2d2d2aff, #d2d6efff, #50808eff, #a71d31ff);
+
+  --surface: rgba(3, 34, 1, 0.58);
+  --border: rgba(184, 254, 30, 0.16);
+  --muted: rgba(240, 244, 237, 0.64);
+  --font-mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', 'Roboto Mono',
+    Menlo, monospace;
+
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+  color-scheme: dark;
+  color: var(--white);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  overflow-x: hidden;
+  color: var(--white);
+  background-color: var(--black);
+  background-image:
+    radial-gradient(1200px 760px at 50% -14%, rgba(79, 79, 3, 0.5), transparent 62%),
+    radial-gradient(900px 620px at 104% 104%, rgba(80, 128, 142, 0.14), transparent 66%),
+    radial-gradient(760px 520px at -8% 88%, rgba(167, 29, 49, 0.12), transparent 68%);
+  background-attachment: fixed;
+}
+
+#root {
+  min-height: 100svh;
+}
+
+::selection {
+  color: var(--black);
+  background: var(--accent);
+}

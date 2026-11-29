@@ -1,0 +1,960 @@
+Plantavibras Adaptive Vibrational App: System Architecture, Technical Implementation Plan, and Open Decisions
+1. Executive Context & System Architecture Overview
+The Plantavibras platform represents an interdisciplinary synthesis of acoustic biophysics, sensory neuroscience, and real-time audio generation. Developed by the Plantavibras collective—comprising specialists in software architecture, electroencephalography (EEG), artificial intelligence, and low-frequency oscillations (LFO)—the system transforms physical spaces and individual mental states through tailored sonic solutions. Building upon experimental sound therapies, live coding methodologies championed by TOPLAP Barcelona, and biofeedback research, this technical plan outlines the architecture for an interactive mobile and web application.
+The core objective of the application is to measure an individual's immediate psychophysiological state and generate a personalized, real-time audio soundscape that guides the user toward emotional regulation, focus, or deep relaxation. The application achieves this by mapping multi-modal inputs—interactive self-reports, acoustic vocal analysis, inertial muscle tremor detection, and environmental metrics—onto James A. Russell's Circumplex Model of Affect. Furthermore, the system grounds its audio generation in Earth's planetary electromagnetic environment by integrating live telemetry from global Schumann resonance monitoring stations.
++-----------------------------------------------------------------------------------+
+|                            MULTI-MODAL SENSING PIPELINE                           |
+|  +--------------------+  +-------------------------+  +------------------------+  |
+|  | Onboarding Test    |  | Vowel Acoustics         |  | Somatic Tremor         |  |
+|  | - Goal & Intent    |  | - Pitch Contour (F0)    |  | - Accelerometer (30Hz) |  |
+|  | - Circadian Phase  |  | - Jitter & Shimmer      |  | - FFT (4-12 Hz Band)   |  |
+|  | - 2D Canvas Touch  |  | - Speech Pause Ratio    |  | - Gravity Isolation    |  |
+|  +---------+----------+  +------------+------------+  +-----------+------------+  |
++------------|--------------------------|---------------------------|---------------+
+             |                          |                           |
+             +--------------------------+---------------------------+
+                                        |
+                                        v
++-----------------------------------------------------------------------------------+
+|                   CIRCUMPLEX EMOTION & Z-SCORE BASELINE ENGINE                    |
+|  - Coordinate Matrix: Valence Axis (X) & Arousal Axis (Y)                         |
+|  - Longitudinal Z-Score Normalization: Delta = (x - mu) / sigma                   |
+|  - Quadrant Mapping: Tense (II), Excited (I), Fatigued (III), Calm (IV)           |
++---------------------------------------+-------------------------------------------+
+                                        |
+                                        v
++-----------------------------------------------------------------------------------+
+|                   PLANETARY SCHUMANN RESONANCE TELEMETRY LAYER                    |
+|  - Station Data Feed: Tomsk State University (56.5°N 85.0°E) / SRLive             |
+|  - Real-Time Modes: Mode I (7.83 Hz), II (14.3 Hz), III (20.8 Hz), IV, V          |
+|  - Grounding Carrier Generator & Quality Factor (Q) Tracking                      |
++---------------------------------------+-------------------------------------------+
+                                        |
+                                        v
++-----------------------------------------------------------------------------------+
+|                       REAL-TIME WEB AUDIO SYNTHESIS ENGINE                        |
+|  - W3C Web Audio API & AudioWorklet Custom DSP Nodes                              |
+|  - Binaural Beat Generators (Delta, Theta, Alpha, Beta)                           |
+|  - Dynamic Rhythmic Entrainment & LFO Modulation Envelopes                        |
++-----------------------------------------------------------------------------------+
+
+
+2. Multi-Modal Biometric & Sensor Input Pipeline
+2.1 Onboarding & 2D Interactive Touch Calibration
+The onboarding pipeline combines structured self-reporting with an intuitive two-dimensional touch canvas. Upon opening the application, the user is presented with an interactive coordinate grid representing Russell's Circumplex Model of Affect. The horizontal axis measures subjective valence, ranging from unpleasant hedonic states on the far left to pleasant states on the far right. The vertical axis measures physiological arousal, ranging from deactivation at the bottom to heightened activation at the top.
+To minimize cognitive load while capturing emotional granularity, the user places a single touch pin on the canvas to indicate their current feeling. The UI converts the touch event into normalized coordinates $(x, y) \in [-1.0, 1.0]$. Following the 2D touch calibration, the interface prompts the user for contextual metadata:
+
+Intended Goal: Selection of primary target (Focus & Concentration, Relaxation & Stress Relief, Deep Sleep, Physical Activity, or Environmental Grounding).
+Circadian Phase: Time of day and subjective energy level, allowing the engine to moderate soundscape intensity during natural circadian dips.
+Acoustic Preference: User preference for pure ambient soundscapes, binaural beats, or sub-bass LFO oscillations.
+
+2.2 Sustained-Vowel Acoustic Feature Extraction
+The original design asked the user to recite a fixed passphrase once per session. That task is replaced by a sustained vowel, because the words never carried information the extractor used: what the analysis needs is a long, stable phonation with a clean onset and offset, and reading a sentence adds literacy, language, and a task the user can fail (§9.3). The app asks the user to hold a steady "aah" three times for three to five seconds, phone at arm's length, microphone unobstructed, and takes the median across the three trials.
+Three trials rather than one is not redundancy. Jitter and shimmer are cycle-to-cycle statistics, so a two-second utterance contains too few glottal cycles to estimate them within the tolerance the test harness requires, and a single trial gives no way to separate a bad measurement from a real change.
+The onboard DSP module extracts five features per trial:
+
+Fundamental Frequency ($F_0$): median $F_0$ over voiced frames, plus within-trial variability. Elevated $F_0$ is associated with sympathetic arousal, but it also tracks vocal effort, body size, and the pitch the user chose, so only the within-person deviation is used (§3.2).
+Pause Ratio: the unvoiced fraction of the capture window, onset and offset included, which makes breath support and phonation stability observable. This is the sustained-vowel analogue of speech pause duration and the only cadence-like quantity the task can support.
+Spectral Jitter: cycle-to-cycle frequency perturbation, computed over the stable middle of the trial with onset and offset frames excluded. Elevated jitter indexes laryngeal tension, but only on an unprocessed signal.
+Spectral Shimmer: cycle-to-cycle amplitude perturbation, with the same gating as jitter.
+Harmonic-to-Noise Ratio (HNR): autocorrelation peak height in dB, which is the most robust of the five under mild processing.
+
+Jitter and shimmer are valid only on a clean path. After the track opens, the app reads `getSettings()` and verifies that `echoCancellation`, `noiseSuppression`, and `autoGainControl` are all explicitly false; if any is not, those two features are dropped and the channel is labelled "reduced" in the session metadata (§7.5). A plausible-looking jitter value measured through a noise suppressor is worse than no value at all.
+Audio is never written to disk, buffered for later upload, or transmitted: features are computed in memory from live frames and the buffer is released when the trial ends (§6.2, §10.6). That is stated to the user in one sentence before the first trial, and the recording is never played back.
+Two limits are stated rather than hidden. A sustained vowel is a voluntary motor task, so it measures vocal effort and stability as much as arousal; an anxious user may produce a tense voice or a flat one, and the app cannot tell those apart. And the five features are acoustic descriptors, not a diagnosis, so no emotion-recognition claim is built on them (§10.4). Extractor accuracy is asserted against synthetic ground truth with known perturbation values, not against human labels (§11.3).
+
+2.3 Somatic Tremor & Accelerometer Signal Processing
+Somatic tension and involuntary muscle agitation are captured with the phone's motion sensor. The user rests the phone on the thigh, on a table, on an armrest, or against the palm, and holds still for a 12-second burst; the placement is recorded with the session because it changes the mechanical transfer path enough to matter (§9.4). On Tier C there is no motion sensor at all, so the channel is reported unavailable and the weights renormalise (§7.6). It is never reported as zero.
+               [ Tier A: Generic Sensor ]      [ Tier B: DeviceMotion ]
+                 Accelerometer @ 50 Hz           platform rate ~60 Hz
+                             │                               │
+                             └───────────────┬───────────────┘
+                                             ▼
+                              +-----------------------------+
+                              | MotionSource abstraction    |  --> actualSampleRate,
+                              | resample to uniform 50 Hz   |  --> quality flag, gaps
+                              +--------------+--------------+
+                              | Gravity isolation           |  --> .acceleration used when
+                              | high-pass fc = 0.5 Hz       |  --> present, else HPF on total
+                              +--------------+--------------+
+                              | Welch PSD, 4-12 Hz band     |  --> 3 x 300-sample segments,
+                              | floor from 13-20 Hz         |  --> parabolic peak fit
+                              +--------------+--------------+
+                              | Tremor Energy Index         |  --> +Y on Circumplex when
+                              | (Somatic Arousal)           |  --> confidence is adequate
+                              +-----------------------------+
+
+Sensing goes through the `MotionSource` abstraction of §7.3 rather than a direct sensor call, because the sampling surface differs by tier:
+
+  Sampling frequency: 50 Hz target. The 30 Hz setting in the original design cannot
+  support this analysis: 12 Hz sits at 0.8 x Nyquist, so a 30 Hz stream folds the top of
+  the tremor band into the middle of it. Where the platform offers only DeviceMotion,
+  samples are interpolated onto a uniform 50 Hz grid before windowing.
+
+  Sampling clock: the FFT assumes a uniform grid. DeviceMotion samples arrive at a
+  platform-chosen rate with gaps, so the first and last partial intervals are discarded
+  after resampling. A gap longer than 100 ms aborts the burst with a "please hold still"
+  retry. actualSampleRate is recorded per burst and the channel is marked low-confidence
+  below 40 Hz effective rate.
+
+  Gravity isolation: where DeviceMotionEvent.acceleration is non-null it is used directly,
+  because the platform has already removed gravity. Where only
+  accelerationIncludingGravity is available, a high-pass filter (fc = 0.5 Hz) strips the
+  static component and leaves the dynamic linear acceleration vector (ax, ay, az).
+
+  Spectral estimation: a Welch periodogram over 300-sample segments (6 s at 50 Hz) with
+  50% overlap yields three independent segments inside the 600 samples of a 12-second
+  burst, at a bin width of 0.167 Hz. The peak is refined by parabolic interpolation so the
+  +/- 0.2 Hz tolerance in §11.3 is reachable. Integrated power in 4-12 Hz is the raw index.
+
+  Floor subtraction: the median power in 13-20 Hz is subtracted from the 4-12 Hz integral.
+  Without it, broadband motion - walking, a passing vehicle, a hand tremor in the holding
+  arm - inflates the index, which is the false arousal signal the harness must reject.
+
+  Bias compensation: a 2-second static calibration before the burst estimates the
+  accelerometer offset, consistent with inertial biofeedback practice (Kos et al., 2016).
+  The harness asserts that it removes at least 95% of a 0.4 m/s² offset.
+
+  Output: the index drives the vertical Arousal coordinate (+Y) through §3.2 and carries
+  its confidence flag with it, so the UI can say "not measured" instead of showing a
+  plausible number.
+
+What this channel is not: an accelerometer measures motion, not muscle activity, and 4-12 Hz overlaps the spectra of voluntary movement. It cannot distinguish physiological tremor from a deliberate movement, a shaking surface, or a badly balanced phone. That is why the negative controls in §11.3 are mandatory, why the burst is short and stillness is prompted, and why the product never presents this number as a tension measurement (§10.2).
+
+2.4 Ambient Environmental Context Sensing
+Environmental factors alter both the user's stress baseline and the acoustic properties required for soundscape delivery. The app captures contextual ambient data through passive sensors:
+
+Ambient Light Level (AmbientLightSensor): Measures room illuminance in lux, allowing the visual UI and audio timbre to adapt to bright or dark environments.
+Microphone Noise Floor & Volume Variance: Periodically samples background ambient noise levels (decibels SPL) to calibrate dynamic masking thresholds and prevent the generated soundscape from being overwhelmed by ambient sound.
+
+
+3. Circumplex Emotional Matrix & Multi-Session Z-Score Engine
+3.1 2D Mapping of Valence and Arousal
+The application maps all inputs onto a unified coordinate plane defined by Russell's Circumplex Model of Affect. In this model, emotional experiences are organized continuously across four principal quadrants:
+                            High Arousal (+Y)
+                                    │
+           Quadrant II              │              Quadrant I
+     (High Pitch + Tremor)          │      (High Pitch + High Volume)
+    Tense, Stressed, Anxious        │         Alert, Excited, Elated
+                                    │
+Unpleasant (─X) ────────────────────┼──────────────────── Pleasant (+X)
+                                    │
+          Quadrant III              │              Quadrant IV
+    (Low Pitch + Flat Tone)         │      (Soft Pitch + Smooth Rhythm)
+      Fatigued, Depressed           │           Calm, Serene, Relaxed
+                                    │
+                            Low Arousal (─Y)
+
+Psychophysiological research (such as BIOPAC studies by Alan Macy) establishes clear biological correlates for these axes:
+
+Valence Axis ($X$-axis): Correlates with facial electromyography (EMG). Increasing zygomaticus major (smiling muscle) activity indexes positive valence ($+X$), whereas increasing corrugator supercilii (frowning muscle) activity indexes negative valence ($-X$).
+Arousal Axis ($Y$-axis): Correlates with sympathetic nervous system activation, measured via heart rate (HR), heart rate variability (HRV), electrodermal activity (EDA/GSR), and vocal fundamental frequency ($F_0$).
+
+3.2 Longitudinal Z-Score Baseline Normalization
+Biological metrics vary substantially between individuals, so a pitch or tremor level that signals high arousal for one user is unremarkable for another. The application therefore compares each session only against that user's own recent sessions, and it says so in the interface ("how this session compares with your own recent sessions"), because a Z-score is a within-person deviation and not a measurement of stress (§10.2).
+The first five sessions are baseline-only. Raw features are recorded and no score is produced; the UI shows the touch coordinate and states that the baseline is still being built. Below five sessions there is no number at all.
+In later sessions each raw feature $x_i$ is converted to a bounded deviation $\Delta_i$. The standard deviation is floored so that a very stable metric cannot divide by zero or produce an enormous score:
+$$\sigma_i \leftarrow \max\left(\sigma_i,\ 0.05,\ 0.05\,|\mu_i|\right)$$
+$$\Delta_i = \operatorname{clamp}\left(\frac{x_i - \mu_i}{\sigma_i},\ -1,\ +1\right)$$
+Coordinates are the weighted mean of the channels that actually produced a value, with weights renormalised over that set (§7.6), so a session on a device without a motion sensor remains comparable with one on a device that has one:
+$$A_{final} = \operatorname{clamp}\left(\sum_{i \in \mathcal{A}} w_i^{A} \Delta_i,\ -1,\ +1\right), \qquad V_{final} = \operatorname{clamp}\left(\sum_{i \in \mathcal{V}} w_i^{V} \Delta_i,\ -1,\ +1\right)$$
+$$\sum_{i \in \mathcal{A}} w_i^{A} = 1, \qquad \sum_{i \in \mathcal{V}} w_i^{V} = 1$$
+The channel sets and default weights are:
+
+Arousal ($\mathcal{A}$): touch Y (0.40), $\Delta F_0$ (0.20), $\Delta \text{Tremor}_{PSD}$ (0.30), pause ratio (0.10).
+Valence ($\mathcal{V}$): touch X (0.60), jitter (0.20), HNR (0.20).
+
+The touch coordinate is already on $[-1, 1]$ and enters unnormalised, as $Y_{touch}$ and $X_{touch}$ themselves; it is the only channel that is always available, which is why it carries the largest weight and why a degraded session still lands somewhere sensible rather than at the origin.
+Four invariants hold by construction and are asserted in §11.3: fewer than five baseline sessions yields an explicit "insufficient baseline" state rather than a number; $\Delta$ is bounded before weighting and the final coordinates are clamped to the plane after renormalisation; a change of device fingerprint (§7.7) starts a fresh baseline instead of mixing $\mu$ and $\sigma$ from two sensing configurations; and replaying the same stored session produces identical coordinates, because the computation is deterministic and depends on no render order or wall clock.
+Sessions that ran degraded - a disabled channel, a low-confidence motion burst, a rejected vocal trial - are tagged and excluded from the baseline set, so a bad measurement cannot move the user's $\mu$. The baseline is a rolling window of the last ten accepted sessions, and the user can clear it in-product, which also clears the fingerprint-scoped record (§10.6).
+
+4. Planetary Schumann Resonance Integration Layer
+4.1 Global Electromagnetic Cavity Telemetry
+A key innovation of the Plantavibras framework is aligning personal audio frequencies with Earth's natural electromagnetic environment. Schumann resonances are global electromagnetic standing waves generated by lightning discharges (~44 lightning strikes per second worldwide) within the resonant cavity bounded by Earth's surface and the lower ionosphere (~60–100 km altitude).
++-----------------------------------------------------------------------------------+
+|                        SCHUMANN RESONANCE FREQUENCY MODES                         |
++---------+--------------------+-------------------+---------------+----------------+
+|  Mode   | Harmonic Designation| Nominal Frequency | Typical Range | Quality Factor |
++---------+--------------------+-------------------+---------------+----------------+
+| Mode I  | Fundamental        | 7.83 Hz           | 7.60–8.10 Hz  | Q ≈ 4.7–8.7    |
+| Mode II | 2nd Harmonic       | 14.3 Hz           | 14.0–14.7 Hz  | Q ≈ 5.1        |
+| Mode III| 3rd Harmonic       | 20.8 Hz           | 20.3–21.3 Hz  | Q ≈ 5.4        |
+| Mode IV | 4th Harmonic       | 27.3 Hz           | 26.8–27.8 Hz  | Q ≈ 5.6        |
+| Mode V  | 5th Harmonic       | 33.8 Hz           | 33.2–34.3 Hz  | Q ≈ 5.8        |
++---------+--------------------+-------------------+---------------+----------------+
+
+The application fetches near-real-time telemetry from public ELF monitoring observatories, such as the Tomsk State University (TSU) station in Siberia (56.5°N 85.0°E) and the Plantavibras live endpoint (https://www.plantavibras.com/schumann). The telemetry payload includes:
+
+Fundamental Mode Frequency ($F_1$): Live fundamental frequency reading (typically hovering around 7.83 Hz, fluctuating $\pm 0.5\text{ Hz}$ based on ionospheric solar radiation and diurnal storm cycles).
+Signal Amplitude ($Ez$): Relative electric field power measured in picoteslas ($\text{pT}$), reflecting global thunderstorm activity across major storm centers in Africa, Asia, and the Americas.
+Quality Factor ($Q$): Energy retention metric of the Earth-ionosphere cavity. Higher $Q$ values (e.g., $Q > 8.0$) indicate exceptionally clean resonance conditions.
+
+4.2 Audio Engine Carrier Grounding & Harmonic Coupling
+The live Schumann telemetry directly tunes the fundamental carrier signal and LFO modulation rates inside the audio engine:
+[ Live Telemetry Feed (7.83 Hz) ] ──> [ Sub-Bass LFO Generator ] ──> [ Harmonic Pitch Multipliers ]
+                                                  │                              │
+                                                  ▼                              ▼
+                                      [ Low-Frequency Pulse ]        [ Carrier Tone Tuning ]
+                                        Grounding Oscillations          (440 Hz Reference Adjustment)
+
+
+Grounding Modulation (LFO Pulse): When the user selects a "Grounding" or "Space Transformation" session, the app locks the sub-bass Low-Frequency Oscillator (LFO) to the exact live fundamental frequency $F_1$ (e.g., 7.79 Hz).
+Harmonic Mode Scaling: Higher modes are mapped to subtle rhythmic overlays. Mode II (14.3 Hz) and Mode III (20.8 Hz) modulate upper harmonic filters, mirroring real-time planetary energy shifts.
+Carrier Pitch Adjustment: Master carrier tones (such as standard $A = 440\text{ Hz}$ tuning) are micro-tuned to integer or exact fractional multiples of the live $F_1$ reading, creating mathematical coherence between generated sound and environmental resonance.
+
+
+5. Real-Time Web Audio API Synthesis Engine
+5.1 Web Audio AudioWorklet & DSP Pipeline
+Synthesis runs in a native W3C Web Audio graph with custom AudioWorklet nodes on the audio thread, and the graph is constrained before it is designed: §8 fixes the output envelope (20 Hz-16 kHz, -20 LUFS, -1 dBTP), §8.6 fixes every parameter's maximum rate of change, and §8.3 fixes when a binaural stimulus may exist at all. This section is the synthesis side of those constraints, not a separate design that §8 then has to police.
++---------------------------------------------------------------------------------+
+| WEB AUDIO GENERATOR PIPELINE  (Tier A / Tier B)                                 |
+|                                                                                 |
+| +------------------------+                           +------------------------+ |
+| | Carrier L: wavetable   |                           | Carrier R: wavetable   | |
+| | f_L = 210.00 Hz        |                           | f_R = 217.83 Hz        | |
+| +------------------------+                           +------------------------+ |
+|             |                                                    |              |
+|             v                                                    v              |
+| +------------------------+                           +------------------------+ |
+| | Channel-test gate      |                           | Channel-test gate      | |
+| | pass -> stereo         |                           | fail -> monaural       | |
+| +------------------------+                           +------------------------+ |
+|             |                                                    |              |
+|             +--------------------------+-------------------------+              |
+|                                        |                                        |
+|                                        v                                        |
+|                                                                                 |
+|           +---------------------------------------------------------+           |
+|           | Modulator bus: LFO 2-45 Hz, AM depth <= 1.5 dB          |           |
+|           | gain/cutoff modulation only; emits no tone              |           |
+|           +---------------------------------------------------------+           |
+|                                        |                                        |
+|                                        v                                        |
+|           +---------------------------------------------------------+           |
+|           | 20 Hz HPF -> limiter (-1 dBTP) -> -20 LUFS              |           |
+|           | band 20 Hz - 16 kHz; asserted by AS-1..AS-3             |           |
+|           +---------------------------------------------------------+           |
+|                                        |                                        |
+|                                        v                                        |
+|                                [ Stereo output ]                                |
++---------------------------------------------------------------------------------+
+
+The pipeline is five stages, in the order the signal meets them:
+
+Carrier pair (stage 1). Two wavetable voices, one per ear, never per-sample Math.sin (§7.5: at 48 kHz per-voice Math.sin is too expensive on low-end Android, and render quantum is fixed at 128 frames). The interaural offset $\Delta f = |f_R - f_L|$ defines the beat; carriers are held in 100 Hz to 1 kHz so that the sidebands of any legal modulation rate stay inside the 20 Hz-16 kHz band. The 210.00 / 217.83 Hz pair shown is a 7.83 Hz beat, not a 7.83 Hz tone.
+
+Headphone gate (stage 2). The binaural branch is reachable only after the §8.3 left/right identification test passes in the same session (AS-8). On failure the graph collapses to one centred carrier and applies $\Delta f$ as gain modulation, is labelled "monaural beat" in the UI, and is never presented as equivalent. Binaural sessions run 6 dB below programme level and are never combined with the §8.4 low-frequency lift.
+
+Modulator bus (stage 3). A control-rate LFO drives gain and BiquadFilterNode cutoff. It is not an audio oscillator, and the "sub-bass LFO" named in §4.2 is this modulator: no 7.83 Hz tone is generated anywhere in the graph, which is exactly the outcome §8.4 describes for a phone speaker, and why nothing at that rate can survive the master high-pass. Depth defaults to 1.5 dB with a 3 dB opt-in ceiling, and rates below 2 Hz are off by default behind the §8.5 discomfort opt-in (AS-9).
+
+Control inputs (stage 4). Schumann telemetry (§4) and the Z-score engine (§3.2) write control-rate values only, and every write passes through the §8.6 slew limits: carrier 4 cents per second quantised to 1 cent at zero crossings, cutoff 1 octave per second, LFO rate 0.05 Hz per second, depth 0.5 dB per second. The 50 Hz of §2.3 is an analysis sample rate, not an audio rate, and the two are deliberately decoupled: a 12-second burst yields 600 samples and at most one Z-score update, so the engine reads channel output at 20 Hz and interpolates between updates. A 20 ms sensor cadence therefore cannot become a 20 ms audio parameter step, which is the failure mode the slew table exists to prevent.
+
+Master chain (stage 5). 20 Hz DC-blocking high-pass, then the lookahead limiter (5 ms lookahead, soft knee, 100 ms release) as the last node, then the loudness target. The high-pass is what makes the low-frequency language honest: the lowest content the app can emit is 20 Hz, phone speakers reproduce nothing near it, so low-frequency material is scheduled only under the §8.4 verified-external-output condition and capped at +6 dB below 120 Hz. Nothing in the graph attempts to make 7.83 Hz audible.
+
+Mechanotransduction tactile tuning is deleted from the application. The 20-60 Hz, 80-150 Hz and 100-300 Hz windows are not deliverable on a phone: navigator.vibrate is an on/off motor with tens-of-millisecond granularity on Android and absent on iOS (§7.2a). Those windows now exist only in the installed exhibition rig with external tactile transducers, where §8.8 governs commissioning. In-app haptics are pulse patterns at click rate, never frequency-tuned stimuli.
+
+Live-coding control interface. Parameters stay exposed for live performers and automated scripts, on the condition that the API is a client of §8.6 rather than an escape from it: a write that would exceed a slew or depth limit is clamped and logged, not applied (AS-4). A script cannot start a binaural session, cannot pass the §8.3 channel test on the user's behalf, cannot extend a session past the §8.2 hard stop, and cannot raise modulation depth above the opt-in ceiling.
+
+5.2 Dynamic Rhythmic Entrainment & Brainwave Band Targets
+Entrainment here is a stimulus design, not a physiological guarantee, and the band table is a schedule of modulation rates rather than a list of tones. The engine matches an elevated state and then ramps, because a sudden drop from a fast beat to a slow one is both perceptually jarring and, in a graph with §8.6 slew limits, impossible to schedule in less than about a minute. Every row below states the mechanism that can actually realise the target on a phone and the §8 constraint that binds it.
++----------+-------------+----------------------------------+-----------------------+
+| Band     | Target (Hz) | Realisable mechanism             | Binding constraint    |
++----------+-------------+----------------------------------+-----------------------+
+| Delta    | 0.5-4.0     | Not audio-rate. Slow session     | < 2 Hz modulation off |
+|          |             | envelope: cutoff and level       | by default (AS-9)     |
+|          |             | trajectory over minutes          |                       |
++----------+-------------+----------------------------------+-----------------------+
+| Theta    | 4.0-8.0     | Binaural dF when the channel     | Depth <= 1.5 dB; beat |
+|          |             | test passes; otherwise monaural  | is perceptual, not    |
+|          |             | AM. Holds the 7.83 Hz grounding  | audio content         |
+|          |             | target                           |                       |
++----------+-------------+----------------------------------+-----------------------+
+| Alpha    | 8.0-13.0    | As theta; the starting point for | Depth <= 1.5 dB; rate |
+|          |             | a tense (Quadrant II) descent    | slew 0.05 Hz/s        |
++----------+-------------+----------------------------------+-----------------------+
+| Beta     | 13.0-30.0   | AM on a mid carrier; depth       | Sidebands stay in     |
+|          |             | trimmed to 1.0 dB                | band; click risk near |
+|          |             |                                  | rate edges            |
++----------+-------------+----------------------------------+-----------------------+
+| Gamma    | 30.0-45.0   | Fast AM, headphones only,        | Depth <= 1.0 dB; no   |
+|          |             | labelled "fast pulse"            | entrainment claim     |
++----------+-------------+----------------------------------+-----------------------+
+
+Delta is the row that changes most from the earlier draft, and the change is not cosmetic. A 0.1-4 Hz pulse at meaningful depth is precisely the pattern §8.5 treats as a nausea and disequilibrium trigger, so it is not synthesised at all: a delta-band target is realised as a slow change in filter cutoff and level across the session, which is a trajectory, not a modulation. A user who selects "deep" gets a longer envelope, not a faster oscillator.
+
+Match-then-descent envelope. For an arousal reading in Quadrant II the engine starts near 12 Hz and descends to the 7.83 Hz grounding rate. The two retunings are not equal in cost: the carrier move from 220 Hz to 217.83 Hz is about 113 cents and takes roughly 28 s at 4 cents per second, while the 4.17 Hz beat change takes about 84 s at the 0.05 Hz per second LFO limit. The envelope is therefore LFO-limited, the carrier finishes first, and the descent occupies under a tenth of a 20-minute session. The ramp is slow because §8.6 makes it slow, not because slowness is independently therapeutic.
+
+The band table is a stimulus schedule and nothing more. There is no EEG measurement anywhere in the product, so no row is evidence that a neural oscillation followed it; §10.1 keeps the published claim at Class 1 transparency ("designed to support relaxation"), and §10.5 permits only "may support relaxation for some listeners", expressly excluding claims of EEG entrainment, "brainwave synchronisation", or frequency-specific neurological effects. Two honest consequences follow. A listener whose output route collapses to mono still receives modulation and is told the stimulus is the weaker monaural form, and a listener with hearing loss above the carrier range may perceive the modulation but not the pitch, which the copy states rather than hides. Users who opt out of pulsing entirely receive the same carriers, the same 20 Hz high-pass and the same limiter with modulation depth at zero, and the session remains valid.
+
+6. Open Decisions & Architectural Trade-offs
+Designing an end-to-end biofeedback and frequency generation system involves several key engineering trade-offs. The table below summarizes these architectural open decisions:
++-----------------------------------------------------------------------------------+
+|                   OPEN ARCHITECTURAL DECISIONS & TRADE-OFFS                       |
++--------------------------+-----------------------+--------------------------------+
+| Decision Area            | Primary Option        | Alternative Option             |
++--------------------------+-----------------------+--------------------------------+
+| 6.1 Sensor Permissions UX| Progressive Consent   | Upfront Permission Request     |
+| 6.2 Vocal Processing     | On-Device WebAssembly | Cloud Audio Server Extraction  |
+| 6.3 Battery & Background | Throttle & Event Sampling | Continuous Sensor Sampling    |
+| 6.4 Bias Compensation    | 2-Sec Pre-Calib Filter| Static Hardware Profiles       |
+| 6.5 Schumann Fallback    | Physical Model Loop   | Last-Cached Telemetry / Static |
++--------------------------+-----------------------+--------------------------------+
+
+6.1 Hardware Sensor Permissions & UX Privacy Strategy
+
+Context & Problem: Modern mobile operating systems and browsers impose strict security restrictions on hardware access. Under the W3C Generic Sensor API and HTML5 specifications, motion sensors and microphones require explicit HTTPS secure contexts, user gestures, and Permissions Policy headers (allow="accelerometer; microphone"). Prompting users for all permissions simultaneously during initial launch causes high drop-off rates and privacy concerns.
+Options Evaluated:
+
+Option A (Upfront Request): Request motion, microphone, and location permissions during app onboarding.
+Option B (Progressive Contextual Consent): Request specific permissions only when the user initiates a corresponding test (e.g., requesting accelerometer access only when entering the "Seated Tremor Test" step).
+
+
+Selected Strategy: Implement Option B (Progressive Consent) paired with clear explanatory UI cards detailing why each sensor reading is sampled and assuring users that raw audio and motion streams are processed transiently in memory.
+
+6.2 On-Device WebAssembly DSP vs. Cloud Feature Extraction
+
+Context & Problem: Sustained-vowel feature extraction ($F_0$ pitch contour, spectral jitter, shimmer, pause ratio) requires acoustic analysis. Sending raw voice recordings to a cloud server introduces network latency, server bandwidth costs, and severe privacy/GDPR implications regarding biometric voice data storage.
+Options Evaluated:
+
+Option A (Cloud Server Processing): Stream raw PCM audio to a backend API running Python/FFmpeg audio processing libraries.
+Option B (Client-Side WebAssembly DSP): Compile C++/Rust audio signal processing libraries (e.g., KissFFT or WebAudio C++ modules) into WebAssembly (Wasm) to execute all feature extraction locally inside the browser.
+
+
+Selected Strategy: Implement Option B (On-Device Wasm DSP). Processing vocal acoustics locally guarantees zero network transmission of biometric voice data, complies with privacy standards, and ensures real-time parameter feedback.
+
+6.3 Sampling Frequency, Battery Optimization & OS Standby
+
+Context & Problem: Continuous motion sensor polling and audio processing consume significant battery power. Operating systems like Android (via Doze Mode and vendor-specific background optimizations) and iOS suspend background sensor delivery when the screen locks or when focus switches away from the active tab.
+Options Evaluated:
+
+Option A (Continuous High-Frequency Background Polling): Keep background web workers active at 60 Hz sampling rates using persistent wake locks.
+Option B (Burst Sampling & Visibility State Suspension): Limit sensor sampling to focused, 12-second active test windows at 50 Hz. Suspend sensor event listeners immediately when the document enters visibilityState === 'hidden'.
+
+
+Selected Strategy: Implement Option B. Restricting accelerometer and microphone sampling to discrete, 12-second calibration bursts preserves device battery, avoids OS throttling, and satisfies W3C Generic Sensor API security recommendations regarding background tracking.
+
+6.4 Sensor Bias Compensation vs. Real-Time Latency
+
+Context & Problem: Smartphone MEMS accelerometers exhibit hardware offset biases, temperature drift, and random noise. If uncompensated, static bias causes false readings when measuring 4–12 Hz physiological tremor. However, running heavy adaptive Kalman filters introduces computational latency.
+Options Evaluated:
+
+Option A (Complex Kalman / Allan Variance Filtering): Apply full 6-DOF sensor fusion and real-time Kalman filtering.
+Option B (Zero-Phase Pre-Calibration High-Pass Filter): Execute a brief 2-second static baseline rest period before the 12-second test, subtracting the initial static mean vector $\mathbf{\mu}_{bias}$ and passing the residual through a high-pass IIR filter ($f_c = 0.5\text{ Hz}$).
+
+
+Selected Strategy: Implement Option B. A 2-second baseline zero-offset subtraction combined with a high-pass filter effectively removes static gravity and sensor bias with negligible CPU overhead, fulfilling the requirements outlined in smartphone biofeedback research (Kos et al., 2016).
+
+6.5 Network Offline Resiliency & Telemetry Fallbacks
+
+Context & Problem: The application relies on live Schumann resonance telemetry streams from remote observatories (such as Tomsk State University). Network outages, server downtime, or offline mobile use can disrupt live telemetry feeds.
+Options Evaluated:
+
+Option A (Static Fallback Values): Hardcode static default constants ($F_1 = 7.83\text{ Hz}, Q = 4.7$) whenever the network request fails.
+Option B (Hybrid Physical Model Generator): Fall back to a local physics-based stochastic model that generates synthetic Schumann fluctuations ($\pm 0.3\text{ Hz}$ Ornstein-Uhlenbeck random walk centered at 7.83 Hz) when live telemetry is unavailable, maintaining seamless audio generation.
+
+
+Selected Strategy: Implement Option B. The hybrid model uses cached telemetry when available, transitioning seamlessly to a local stochastic physics generator during network offline states.
+
+
+7. Device & Platform Capability Matrix
+7.1 Why This Section Constrains the Architecture
+Sections 2 through 6 assume a sensor and audio surface that does not exist uniformly across the web platform. In particular, the W3C Generic Sensor API used in §2.3 (Accelerometer, LinearAccelerationSensor, fixed { frequency: 50 }) and §2.4 (AmbientLightSensor) is implemented only in Chromium browsers. Safari has never shipped Generic Sensor, and Firefox has not shipped it either. Because Phase 4 explicitly targets iOS Safari, the sensing design in §2.3 must be treated as the Tier A implementation of an abstraction, not as the implementation.
+The plan therefore commits to three support tiers. Tier A and Tier B are release-blocking; Tier C is a supported but deliberately reduced experience.
+
+  Tier A - Chromium (Android Chrome, desktop Chrome/Edge): full pipeline, Generic Sensor
+           API at a fixed rate, constrained microphone, AudioWorklet, Vibration API.
+  Tier B - iOS/iPadOS Safari (tab or installed PWA): touch, microphone, AudioWorklet,
+           and DeviceMotionEvent in place of Generic Sensor; no ambient light, no
+           vibration, foreground audio only. This is the modal mobile user.
+  Tier C - Firefox and Safari on desktop: audio, touch, and microphone only. No motion
+           sensing, no ambient light. The somatic tremor channel is unavailable and
+           must be reported as unavailable rather than silently zeroed.
+
+7.2 Capability Matrix
++------------------------------+-------------------+------------------+------------------+
+| Capability                   | Tier A: Chromium  | Tier B: iOS      | Tier C: Fx/Saf   |
++------------------------------+-------------------+------------------+------------------+
+| Fixed-rate accelerometer     | Generic Sensor    | Not available    | Not available    |
+|                              | API, 30-60 Hz     |                  |                  |
++------------------------------+-------------------+------------------+------------------+
+| Motion fallback              | DeviceMotionEvent | DeviceMotionEvent| Not available    |
+|                              | (no permission)   | + requestPerm()  |                  |
++------------------------------+-------------------+------------------+------------------+
+| Gravity-removed linear accel | LinearAcceleration| DeviceMotion     | Not available    |
+|                              | Sensor            | .acceleration,   |                  |
+|                              |                   | may be null      |                  |
++------------------------------+-------------------+------------------+------------------+
+| Ambient light                | AmbientLight      | Not available    | Flag-gated only  |
+|                              | Sensor, flag-     |                  |                  |
+|                              | gated in Chrome   |                  |                  |
++------------------------------+-------------------+------------------+------------------+
+| Microphone (getUserMedia)    | Yes, constraints  | Yes; DSP flags   | Yes, constraints |
+|                              | honoured          | may be ignored   | honoured         |
++------------------------------+-------------------+------------------+------------------+
+| AudioWorklet                 | 66+               | 14.1+            | 76+ / 14.1+      |
++------------------------------+-------------------+------------------+------------------+
+| Web Audio with ring/silent   | n/a               | Requires         | n/a              |
+| switch engaged               |                   | audioSession     |                  |
+|                              |                   | = 'playback'     |                  |
++------------------------------+-------------------+------------------+------------------+
+| Vibration / haptic pulses    | navigator.vibrate | Not available    | Not available    |
++------------------------------+-------------------+------------------+------------------+
+| Background audio continuity  | Unreliable        | Suspended on     | Unreliable       |
+|                              |                   | background       |                  |
++------------------------------+-------------------+------------------+------------------+
+| Offline PWA / service worker | Yes               | Installed PWA    | Yes              |
+|                              |                   | only             |                  |
++------------------------------+-------------------+------------------+------------------+
+| Stereo binaural delivery     | Headphones only   | Headphones only  | Headphones only  |
++------------------------------+-------------------+------------------+------------------+
+
+The practical consequences are stated as decisions, not left to implementation:
+
+  (a) Mechanotransduction ranges (20-60 Hz, 80-150 Hz, 100-300 Hz), formerly tabled in
+      §5.1 and now deleted from the application, are NOT deliverable on a phone. navigator.vibrate is an on/off motor with tens-of-ms
+      granularity on Android and absent on iOS. Those frequency tables apply only to
+      external tactile transducers in the installed "Live Sound Shower" deployment.
+  (b) The AmbientLightSensor path in §2.4 is deleted from the core flow. Illuminance is
+      replaced by prefers-color-scheme, local hour, and a manual theme control. Lux, if
+      present at all, is an optional cosmetic input that never gates a session.
+  (c) Binaural beats are impossible on the exhibition speaker rig. Speaker-mode sessions
+      use a monaural amplitude-modulated equivalent and are labelled as such, because
+      the stimulus is weaker and not equivalent (§8.3).
+
+7.3 MotionSource Abstraction and the Sampling Consequence
+Both motion paths hide behind one interface, MotionSource, exposing: start(), stop(), a timestamped sample buffer, actualSampleRate, and a quality flag. Two adapters implement it.
+
+  GenericSensorAdapter: Accelerometer or LinearAccelerationSensor with { frequency: 50 }.
+      Samples arrive on the sensor's own clock and are effectively uniform. This adapter
+      is the only one that can feed §2.3 directly.
+  DeviceMotionAdapter: window.addEventListener('devicemotion'). The event rate is chosen
+      by the platform (typically ~60 Hz on iOS), jitters, and stops when the screen locks.
+      The `interval` field is a hint and must not be trusted. Every listener invocation is
+      stamped with performance.now() on arrival.
+
+Because §2.3's FFT assumes a uniform sample grid, DeviceMotion samples must be resampled before windowing: the buffer is interpolated onto a uniform 50 Hz grid over the analysis window, the first and last partial intervals are discarded, and any gap longer than 100 ms either splits the window or aborts the burst with a "please hold still" retry. The report records actualSampleRate per burst, and the tremor channel is marked low-confidence below 40 Hz effective rate. Where DeviceMotionEvent.acceleration is non-null, it is used directly as gravity-removed acceleration and the 0.5 Hz high-pass is skipped; the high-pass is applied only to accelerationIncludingGravity streams.
+
+7.4 Permission and Header Requirements
+Every tier needs a secure context. The Permissions-Policy response header must allow the features the session actually uses (accelerometer, gyroscope, microphone) and nothing more; the deployment must not send allow="*". On Tier B, DeviceMotionEvent.requestPermission() must be invoked synchronously from a user gesture, is granted per page load, and must be preceded by an explanation card (§6.1 progressive consent). If the permission is denied, the app continues in touch+audio mode and the tremor row is shown as disabled with a reason, never as a zero score.
+
+7.5 Platform Defects That Must Be Handled, Not Assumed Away
+
+  - Silent switch: iOS silences Web Audio by default. Safari 16.4+ exposes
+    navigator.audioSession; setting type = 'playback' plus MediaSession metadata is the
+    supported fix. Without it the most common first-run report is "no sound".
+  - Microphone DSP flags: echoCancellation:false, noiseSuppression:false,
+    autoGainControl:false are a request. After the track opens, getSettings() is read and
+    compared. If any of the three is not explicitly false, the shimmer and jitter
+    features are disabled and the vocal channel degrades to F0 contour plus pause ratio,
+    which survive AGC and noise suppression better (§9.3 explains why this matters).
+  - AudioContext lifecycle: creation requires a gesture; iOS suspends the context on
+    interruption and on backgrounding and will not resume without another gesture.
+    Resume is never automatic; the UI asks.
+  - Render quantum is fixed at 128 frames by spec; per-voice Math.sin at 48 kHz is too
+    expensive on low-end Android. Voices must be wavetable-based, and the voice count
+    must be capped per tier (§11.11 budgets).
+  - iOS installed-PWA offline behaviour differs from tab behaviour; the offline path is
+    only claimed for installed PWAs.
+
+7.6 Degradation Rules
++---------------------------+------------------------------------------------------+
+| Missing capability        | Required behaviour                                   |
++---------------------------+------------------------------------------------------+
+| Accelerometer / motion    | Disable somatic channel; mark unavailable in the     |
+|                           | Circumplex weighting; do not emit Delta_Tremor = 0   |
++---------------------------+------------------------------------------------------+
+| Microphone                | Skip vocal stage; touch + context only; Z-score      |
+|                           | weights renormalised (see below)                     |
++---------------------------+------------------------------------------------------+
+| Ambient light             | Ignore; use colour-scheme and hour of day            |
++---------------------------+------------------------------------------------------+
+| Vibration                 | Disable tactile pulses; keep audio                   |
++---------------------------+------------------------------------------------------+
+| Headphones (unconfirmed)  | Refuse binaural; offer monaural variant              |
++---------------------------+------------------------------------------------------+
+| AudioWorklet              | Hard unsupported screen; no ScriptProcessor fallback |
++---------------------------+------------------------------------------------------+
+
+Degradation changes the weights, not the scale. When a channel is unavailable its weight is set to zero and the remaining weights are renormalised to sum to 1 over the channels that produced values, so that V_final and A_final remain comparable across sessions and devices. A session that runs degraded is tagged as such in storage; its samples do not enter the baseline set.
+
+7.7 Device Fingerprint and Baseline Validity
+A Z-score baseline is only valid for the sensing configuration that produced it. Every baseline record is keyed by a fingerprint of { tier, motion adapter, actualSampleRate bucket, microphone constraint signature (from getSettings), per-channel availability }. If the fingerprint changes, §3.2's mu and sigma are not reused: the app starts a fresh baseline and says so in one sentence. This is the concrete answer to the device-change problem left open in §3.2, and it is enforced at the storage layer in Phase 3, not only in the UI.
+
+
+8. Audio Safety & Output Specification
+8.1 What the App Cannot Know, and What It Therefore Specifies
+The browser cannot measure sound pressure level. The microphone reports dBFS against an unknown gain, the device volume is outside the app's control, and the transducer is unknown. Any statement in the product that implies measured SPL is therefore false. The app specifies its own output in dBFS and loudness units, and it states exposure guidance in SPL as guidance, not as a measurement.
+Committed output targets, applied identically on Tier A and Tier B:
+
+  Master loudness:      -20 LUFS integrated, +/- 2 LU, over any 3-minute window.
+  True peak ceiling:    -1 dBTP, enforced by a lookahead limiter (5 ms lookahead,
+                        soft knee, 100 ms release) placed last in the graph.
+  Content band:         20 Hz to 16 kHz. Nothing below 20 Hz (no infrasound), nothing
+                        above 16 kHz. A 20 Hz DC-blocking high-pass sits on the master bus.
+  Default user gain:    -12 dB relative to the rendered programme, adjustable over a
+                        -36 dB to 0 dB range; new users are capped 6 dB below the
+                        maximum until they complete the hearing-safety screen.
+  Headroom:             no generator may be summed such that the pre-limiter bus exceeds
+                        -3 dBFS for more than 50 ms.
+
+8.2 Exposure Guidance and Session Limits
+With SPL unmeasurable, the defensible controls are session length and rate of change. The app follows the WHO-ITU H.870 safe-listening convention (80 dB SPL for 40 h/week for adults, 75 dB for children, 3 dB exchange rate) and NIOSH's 85 dBA / 8 h criterion as the outer bound, and it tells the user this in plain language on first run rather than in a legal annex.
+
+  - First-run hearing screen: one screen, one acknowledgement, no dark pattern, and a
+    "set a comfortable level" step that asks the user to pick a level where speech at
+    arm's length is still audible over the soundscape.
+  - Default session length 20 minutes. A 20-second fade to silence at the end of the
+    selected duration; no auto-restart.
+  - Soft prompt at 40 minutes, hard fade-out and stop at 60 minutes, regardless of
+    user settings. Continuous listening beyond this is not a supported use case.
+  - No autoplay on tab focus, page load, or PWA resume. Audio always requires a gesture.
+  - A mute control reachable in one action from every session screen, applied within
+    100 ms, independent of the mixing chain.
+
+8.3 Binaural Delivery Requires Verified Headphones
+A binaural beat exists only when each ear receives a different carrier. Speaker playback collapses both channels and produces a monaural beat, which is a different and weaker stimulus. The web platform cannot detect headphones reliably, so the app does not try: before any binaural session it runs a two-second left/right channel identification test with a spoken confirmation ("left", "right"), and it refuses binaural if the user cannot hear them separately or if the output route is a known speaker/HDMI sink.
+Consequences to be enforced in product copy and in the exhibition build:
+
+  - "Live Sound Shower" speaker deployments cannot offer binaural sessions. They offer a
+    monaural amplitude-modulated variant, labelled "monaural beat", with the frequency
+    difference applied as gain modulation rather than as an interaural offset.
+  - Binaural sessions default 6 dB below the standard programme level and are never
+    combined with the sub-bass boost in §8.4.
+  - Binaural audio is never started by a background trigger, a notification, or a
+    live-coding script; it requires the user's channel test in the same session.
+
+8.4 Sub-Bass Is Conditional, Not Default
+Phone speakers roll off steeply below roughly 200 Hz; a 7.83 Hz tone is not reproduced at all. The only audible consequence of the grounding LFO on a phone speaker is gain and filter modulation, which is the actual mechanism by which §4.2's grounding pulse reaches the user. Direct sub-bass content is emitted only when headphones or an external output have been confirmed, and any low-frequency compensation curve is capped at +6 dB below 120 Hz to avoid driving a small speaker into distortion. The app never boosts bass in an attempt to "make the Schumann frequency audible"; that path produces distortion and elevated output with no benefit.
+
+8.5 Vestibular and Autonomic Safety
+Slow, deep amplitude modulation is a known nausea and disequilibrium trigger in susceptible users, and infrasonic modulation is worse. The following are fixed constraints, not preferences:
+
+  - No modulation below 20 Hz is generated as audio content (band limit, §8.1).
+  - Amplitude modulation depth is capped at 1.5 dB. A "deep pulse" setting exists but is
+    capped at 3 dB and is off by default for new users.
+  - Modulation rates below 2 Hz are disabled by default and gated behind an explicit
+    "slow pulse (may cause discomfort in some users)" opt-in, because < 2 Hz modulation
+    at meaningful depth is the specific pattern associated with motion-sickness-like
+    symptoms.
+  - A "steady / no pulse" mode is one tap away from every session and is the default for
+    users who report dizziness, vertigo, migraine, or vestibular disorder at onboarding.
+
+8.6 No-Surprise Rules and Slew Limits
+Every parameter that can be changed by telemetry, by the Z-score engine, or by the live-coding API is rate-limited. Without these limits the system is audibly unsafe: a telemetry jump or a scripted parameter sweep produces a click, a chirp, or a level jump.
++---------------------------------+---------------------------------------------+
+| Parameter                       | Maximum rate of change                      |
++---------------------------------+---------------------------------------------+
+| Master / bus gain               | 6 dB per 250 ms; 60 dB per 3 s at shutdown  |
+| Carrier frequency (telemetry)   | 4 cents per second; retune quantised to     |
+|                                 | 1 cent, applied at zero crossings           |
+| Filter cutoff                   | 1 octave per second                         |
+| LFO rate                        | 0.05 Hz per second                          |
+| LFO / AM depth                  | 0.5 dB per second                           |
+| Oscillator start / stop         | 20 ms equal-power fade in, 300 ms fade out  |
+| Session begin / end             | 3 s crossfade minimum                       |
++---------------------------------+---------------------------------------------+
+
+The limiter is not a substitute for these limits. The limiter catches accidents; the slew limits prevent them. Both are asserted by automated tests (§11.4), and a live-coding call that violates a limit is clamped and logged rather than applied.
+
+8.7 Interruption Handling
+On visibilitychange to hidden, on AudioContext statechange away from running, and on any platform interruption, the engine fades out over 300 ms, suspends the context, and marks the session paused. It never resumes on its own: the session screen returns with a resume control, and the resume applies a 1 s fade-in from silence. Sensor listeners are torn down at the same moment (§6.3).
+
+8.8 Installed Deployment: Where SPL Is Actually Measurable
+The exhibition installation is the one place where real sound pressure can be specified, because the transducers, amplifiers, and geometry are known. There, the following are commissioning requirements, verified with a calibrated SPL meter at listener ear height:
+
+  - Leq(8h) at any attendee position <= 85 dBA; <= 75 dBA for sessions advertised for
+    children or for mixed audiences with minors present.
+  - Peak C-weighted level <= 100 dB(C) at any position.
+  - A hardware kill switch in the signal chain, downstream of the laptop and independent
+    of the application, reachable by staff without entering the listening field.
+  - A limiter in the amplifier or DSP stage, set below the driver's rated continuous
+    power, so that a software fault cannot overdrive the rig.
+  - Tactile transducers coupled to structure require a structural-vibration check and
+    neighbour notification; this is an installation-level obligation, not an app setting.
+
+8.9 Audio Safety Requirements (asserted in §11)
++-------+-----------------------------------------------------+------------------+
+| ID    | Requirement                                         | Acceptance       |
++-------+-----------------------------------------------------+------------------+
+| AS-1  | Integrated loudness -20 +/- 2 LU over any 3-min     | ffmpeg ebur128   |
+|       | render window                                       | on 10 renders    |
++-------+-----------------------------------------------------+------------------+
+| AS-2  | True peak <= -1 dBTP at the master output           | OfflineAudio     |
+|       |                                                     | render + meter   |
++-------+-----------------------------------------------------+------------------+
+| AS-3  | No energy below 20 Hz or above 16 kHz above -60     | FFT of render    |
+|       | dBFS                                                |                  |
++-------+-----------------------------------------------------+------------------+
+| AS-4  | Every parameter respects §8.6 slew limits           | Property tests   |
++-------+-----------------------------------------------------+------------------+
+| AS-5  | Mute applies within 100 ms from any state           | Timing test      |
++-------+-----------------------------------------------------+------------------+
+| AS-6  | No sample-to-sample discontinuity above 0.25 FS     | Render scan      |
+|       | (click detector) outside declared fades             |                  |
++-------+-----------------------------------------------------+------------------+
+| AS-7  | Fade-out on hidden <= 300 ms; no auto-resume        | E2E on device    |
++-------+-----------------------------------------------------+------------------+
+| AS-8  | Binaural blocked unless channel test passed in the  | E2E + unit       |
+|       | same session                                        |                  |
++-------+-----------------------------------------------------+------------------+
+| AS-9  | AM depth <= 1.5 dB default; < 2 Hz modulation off   | Unit + render    |
+|       | unless opted in                                     |                  |
++-------+-----------------------------------------------------+------------------+
+| AS-10 | Session hard stop <= 60 min with fade               | Clock-injected   |
+|       |                                                     | test             |
++-------+-----------------------------------------------------+------------------+
+| AS-11 | No autoplay on load, focus, or PWA resume           | E2E              |
++-------+-----------------------------------------------------+------------------+
+| AS-12 | iOS silent-switch path sets audioSession playback   | Device test      |
++-------+-----------------------------------------------------+------------------+
+
+
+9. Accessibility
+9.1 The Core Problem
+This product's primary input is a two-dimensional touch target and its primary output is sound. Both choices exclude people by default: a canvas-based valence/arousal grid is unusable with a screen reader and hostile to anyone with a tremor, and the original passphrase task assumed fluent speech in one language. The users most likely to want a relaxation tool include people with tremor, chronic pain, anxiety, and motor or visual impairment. The plan therefore treats accessibility as an input-path requirement, not a colour-contrast pass at the end.
+Target: WCAG 2.2 Level AA for every screen, with the audio-output limitations in §9.8 stated honestly rather than papered over.
+
+9.2 Affect Input Must Not Require Vision or Fine Motor Control
+The 2D canvas remains as an optional, redundant visualisation. The authoritative control is a native form:
+
+  - Two <input type="range"> sliders bound to valence and arousal, step 0.05, each with a
+    visible label, a numeric readout, and aria-valuetext in words ("pleasant, moderately")
+    rather than raw decimals.
+  - Four quadrant buttons (Tense / Excited / Fatigued / Calm) that set both axes at once
+    for users who cannot place a fine-grained pin.
+  - Keyboard operation for the canvas itself: arrow keys move the pin, Page Up/Down move
+    in larger steps, Home resets to centre.
+  - The canvas carries role="img" with a text alternative describing the current point;
+    it is never the only path to setting a value and never focus-trapped.
+  - A polite live region announces each committed change once, on release, not on every
+    pixel of movement.
+
+9.3 Vocal Input: Language-Neutral and Optional
+§2.2 uses a sustained vowel instead of a fixed daily passphrase, for three reasons that happen to coincide: jitter and shimmer cannot be measured from running speech, a fixed sentence is language- and dialect-dependent, and requiring speech excludes users with dysarthria, stutter, aphonia, or a language the app does not support.
+The vocal task becomes: hold a sustained vowel /a/ for 3-5 seconds, three times, with a breath between. A sustained vowel is language-neutral, is the standard elicitation for perturbation measures, and gives a long enough quasi-steady segment to compute jitter, shimmer, and HNR. A "skip vocal analysis" control is present on the same screen and is not hidden; the session then runs on touch and context only, with renormalised weights (§7.6).
+The app also states, in the microphone consent card, that it analyses acoustics only and never transcribes or interprets words.
+
+9.4 Somatic Test Alternatives and the Confound
+Placing a phone on the thigh is not possible for many wheelchair users, people with limited hip mobility, and anyone in a public setting. The tremor burst therefore offers three placements with equivalent processing: flat on the thigh, flat on a stable table or armrest, or held still in the hand with the arm supported. The app records which placement was used in the device fingerprint (§7.7), because the baseline is not transferable between them.
+There is a second, more honest problem. Physiological stress tremor and pathological tremor occupy the same 4-12 Hz band. The app cannot distinguish them, so a user with essential tremor or Parkinsonian tremor will produce a permanently high arousal estimate that reflects their condition, not their state. The plan accepts this and handles it as follows: the tremor channel can be disabled permanently in settings, the disabled state is explained in one sentence, and the app never presents the tremor index as a clinical measurement (see §10.2).
+
+9.5 Motion, Flashing, and Visual Comfort
+prefers-reduced-motion disables canvas animation, particle effects, and any background motion. No interface element flashes more than three times per second (WCAG 2.3.1). Colour is never the sole carrier of meaning: quadrant state is conveyed by text and position as well as hue.
+
+9.6 Audio Control
+WCAG 1.4.2 requires a mechanism to pause or stop audio that plays automatically for more than three seconds, and to control volume independently of the system level. The app satisfies this with the in-app mute (§8.2) and the session transport. Note that the system volume control is always available as the user's own mechanism; the app does not attempt to compensate for it or to hide it.
+
+9.7 Screen Reader, Zoom, and Target Size
+
+  - Semantic HTML: real <button>, <fieldset>, <legend>, <label for>; no click-handling
+    <div> controls; no icon-only buttons without accessible names.
+  - Focus moves to the new step heading on each transition and is never lost or trapped.
+  - Text contrast >= 4.5:1, non-text UI >= 3:1, focus indicator visible at >= 3:1 with
+    a 2 CSS px outline that is not clipped.
+  - 200% text zoom and 400% reflow with no loss of content or function; usable at a
+    320 CSS px viewport.
+  - Target size >= 24x24 CSS px (2.5.8), 44x44 preferred for primary actions.
+  - No drag-only interactions: every slider has -/+ buttons, and the canvas has key
+    controls.
+  - No timed steps, no session timeouts that discard input; a session can be resumed
+    from the last completed step.
+
+9.8 Deaf and Hard-of-Hearing Users: State the Limit
+The product is a soundscape. For a deaf user the core value proposition is unavailable, and no amount of labelling changes that. What the app does provide: a full text description of the current programme, a visual level and state display, captions for any spoken guidance, and, on Tier A only, coarse vibration pulses. It does not claim that the soundscape experience is accessible to deaf users, and it does not market tactile output as equivalent.
+
+9.9 Cognitive Load and Language
+One decision per screen. Plain language at roughly a lower-secondary reading level, with technical terms (valence, arousal, Schumann) defined on first use in a dismissible explainer rather than in prose. Consent and safety screens are short and use affirmative, specific sentences; no pre-ticked boxes and no bundled consent.
+
+9.10 Localisation
+Removing the fixed passphrase removes the per-language phonetic dependency that §2.2 would otherwise have created. All UI strings are externalised with a message catalogue; layout supports RTL; numbers, dates, and durations are locale-formatted; audio guidance is either locale-recorded or replaced with text.
+
+9.11 Accessibility Requirements
++--------+-----------------------------------------------------+-------------------+
+| ID     | Requirement                                         | Acceptance        |
++--------+-----------------------------------------------------+-------------------+
+| A11Y-1 | Every affect input reachable by keyboard and by     | Manual + axe      |
+|        | screen reader; canvas never the only path           |                   |
++--------+-----------------------------------------------------+-------------------+
+| A11Y-2 | Zero critical or serious axe-core findings on every | CI on all routes  |
+|        | route                                               |                   |
++--------+-----------------------------------------------------+-------------------+
+| A11Y-3 | Complete session possible with keyboard only        | Scripted E2E      |
++--------+-----------------------------------------------------+-------------------+
+| A11Y-4 | Complete session possible with VoiceOver (Tier B)   | Manual script,    |
+|        | or TalkBack (Tier A)                                | 5 tasks           |
++--------+-----------------------------------------------------+-------------------+
+| A11Y-5 | 400% reflow at 320 px, 200% text zoom, no clipping  | Visual + DOM test |
++--------+-----------------------------------------------------+-------------------+
+| A11Y-6 | Contrast ratios met; verified by automated audit    | axe + spot check  |
++--------+-----------------------------------------------------+-------------------+
+| A11Y-7 | prefers-reduced-motion honoured                     | E2E               |
++--------+-----------------------------------------------------+-------------------+
+| A11Y-8 | Vocal stage skippable without leaving the screen;   | E2E               |
+|        | weights renormalise                                 |                   |
++--------+-----------------------------------------------------+-------------------+
+| A11Y-9 | Tremor channel permanently disableable in settings  | Unit + E2E        |
++--------+-----------------------------------------------------+-------------------+
+| A11Y-10| Live region announces committed value changes once  | SR manual script  |
++--------+-----------------------------------------------------+-------------------+
+| A11Y-11| No flashing above 3 Hz; no colour-only encoding     | Audit             |
++--------+-----------------------------------------------------+-------------------+
+| A11Y-12| All strings externalised; RTL layout verified       | Build + visual    |
++--------+-----------------------------------------------------+-------------------+
+
+
+10. Regulatory, Claims & Data Governance
+10.1 The Claims Ladder
+The plan's marketing language ("healing", "anxiety reduction", "deep sleep") is not decorative: in the EU and the US it determines whether the product is a medical device. The project adopts a three-class claims ladder and a rule that only classes 0 and 1 may appear in the product, the app store listing, or the website until a clinical programme is funded and completed.
++-------------+---------------------------+------------------------------+-----------------+
+| Class       | Example wording           | Regulatory status            | Evidence needed |
++-------------+---------------------------+------------------------------+-----------------+
+| 0 Art/      | "A soundscape tuned to    | Not a medical device.        | None, but the   |
+| descriptive | live Schumann resonance   | Ordinary consumer product.   | claim must be   |
+|             | data"                     |                              | literally true  |
++-------------+---------------------------+------------------------------+-----------------+
+| 1 Well-     | "Designed to support      | Outside MDR/FDA device scope | Competent and   |
+| ness        | relaxation"; "a calm      | only if no disease claim and | reliable        |
+|             | listening environment"    | low risk (FDA general        | evidence for    |
+|             |                           | wellness policy)             | the function    |
++-------------+---------------------------+------------------------------+-----------------+
+| 2 Medical   | "Reduces anxiety";        | Medical device: EU MDR       | Clinical        |
+|             | "treats insomnia";        | Class IIa under Rule 11;     | evaluation;     |
+|             | "lowers cortisol"         | FDA device requiring 510(k)  | RCTs            |
+|             |                           | or De Novo                   |                 |
++-------------+---------------------------+------------------------------+-----------------+
+The words "healing", "therapeutic", "treatment", "anxiety", "insomnia", "depression", "PTSD", and "cortisol" are therefore treated as reserved terms in copy review. If a designer or a partner uses one, it is a release blocker, not a style note.
+
+10.2 EU MDR Qualification
+Under Regulation (EU) 2017/745, software is a medical device when it is intended by the manufacturer for diagnosis, prevention, monitoring, prediction, prognosis, treatment, or alleviation of disease. MDCG 2019-11 is the reference for qualification and classification. A wellness soundscape with no disease reference sits outside the MDR; the moment the app says it reduces anxiety symptoms, it is inside, and Rule 11 puts software that provides information used to take therapeutic decisions, or that monitors physiological processes, in Class IIa, rising to IIb where variation in a vital parameter could create immediate danger.
+The sharp edge for this product is not the audio; it is the sensing. Presenting Delta F0, Delta Tremor_PSD, and a "stress level" trend as physiological monitoring is exactly the activity Rule 11 describes. The mitigation is a design constraint, not a disclaimer: the app's outputs are framed as inputs to an aesthetic parameter, it shows no absolute physiological values, no clinical trend charts, no exportable health report, and no comparison to population norms. Z-scores stay internal and are described to the user as "how this session compares with your own recent sessions", never as a measurement of stress.
+
+10.3 United States: FDA and FTC
+FDA's general wellness policy keeps low-risk products with general wellness claims out of device regulation, provided the claims are not about a disease or condition and the product is low risk. "Relaxation", "focus", and "ambient listening" are defensible; "insomnia", "anxiety disorder", "ADHD", and "depression" are not, and "improves sleep" sits on the line because poor sleep is often framed as a condition.
+FTC enforcement is independent of FDA status. The Health Products Compliance Guidance (2022) requires competent and reliable scientific evidence for every express and implied health benefit, and for disease claims that means randomised controlled trials in humans. Disclaimers do not cure an unsubstantiated claim, and "supports" is a benefit claim, not a shield. A substantiation file per claim is therefore a release artifact (§10.8), and the same file feeds the EU claims review.
+
+10.4 EU AI Act: Emotion Inference Is a Regulated Activity
+The Circumplex engine infers affective state from voice acoustics and motion. Under Regulation (EU) 2024/1689 that is an emotion recognition system. Two consequences matter here:
+
+  - Article 5(1)(f) prohibits emotion inference in the workplace and in education
+    institutions. The product must not be sold or deployed for employee monitoring,
+    classroom use, or "team wellbeing analytics", and partner deployments must be
+    screened for that use.
+  - Emotion recognition is listed in Annex III as high-risk. The provider's obligations
+    for Annex III systems apply from 2 August 2026, so they are live for this project.
+    Article 6(3) allows a provider to argue that a system does not significantly
+    influence decision-making and performs a narrow procedural task; the argument for
+    this product is that the inference only selects audio parameters and produces no
+    decision about a person. That argument has to be documented, dated, and reviewed,
+    not assumed.
+  - Article 50 transparency applies regardless: users must be told, clearly and at the
+    point of use, that the system infers emotional state from their voice and motion.
+    The consent card in §6.1 is the natural home for that notice, but it must say the
+    word "emotion", not "personalisation".
+No biometric categorisation (race, health, sexual orientation, etc.) is performed, and no attempt is made to identify individuals from voice; the plan forbids building a voice template, which also keeps the system clear of biometric identification rules.
+
+10.5 Evidence Posture for the Audio Claims
+Two claims carry most of the marketing weight and both are weaker than the current copy implies.
+
+  - Binaural beats: the 2023 systematic review evidence is mixed (roughly five studies
+    supporting an effect, eight contradicting, one mixed), and the 2018 meta-analysis
+    reports a small-to-moderate pooled effect on anxiety (g ~ 0.45). Permitted wording is
+    "may support relaxation for some listeners". Claims of EEG entrainment, "brainwave
+    synchronisation", or frequency-specific neurological effects are not made.
+  - Schumann resonance: there is no established human health effect and no
+    peer-reviewed basis for therapeutic claims. It is presented as an artistic and
+    environmental parameter: the soundscape is tuned to live geophysical data because
+    that is the concept, not because the frequency treats anything.
+The app also avoids pseudo-precision in copy: it does not display pT values, Q factors, or "resonance purity" as if they described the user's body. Those are properties of the Earth-ionosphere cavity, measured by an observatory, and the plan's own §4.1 conflates them with the user's state (§4.1 unit error and the uncalibrated 0-100 feed index are the technical reasons).
+
+10.6 Privacy and Data Protection
+§6.2's on-device processing claim is the strongest privacy asset the product has, so it is made testable rather than aspirational: raw audio never leaves the device, and an automated test asserts that no audio buffer is passed to fetch, WebSocket, or any worker with network access (§11.8).
+Voice prosody and derived affect scores are still personal data, and once stored against a user they become health-adjacent data in several regimes. The obligations that follow:
+
+  - GDPR: lawful basis is consent for the sensing features; storing inferred affect
+    server-side (§7.7, Phase 3) engages Article 9 if it reveals health status, so it
+    requires explicit consent plus a Data Protection Impact Assessment (Article 35).
+  - United States: Washington's My Health My Data Act requires separate consent and a
+    dedicated consumer health data privacy policy for consumer health data; the CPRA
+    treats health data as sensitive personal information with a right to limit. Illinois
+    BIPA and Texas CUBI attach to voiceprints, which is one more reason never to build a
+    voice template.
+  - Minimisation and retention: raw audio 0 seconds (buffer discarded at feature
+    extraction); features 90 days rolling; baseline statistics kept until deletion;
+    server-side storage is opt-in and off by default, per-user encrypted, and hosted in
+    the EEA.
+  - User rights in-product: export and delete, both one action, no support ticket, no
+    dark pattern, effective within 30 days and actually within 24 hours.
+  - Analytics: session events only. No advertising SDKs, no third-party tags on any
+    screen that carries affect data, and no affect payload in analytics.
+  - Automated decisions: adapting audio parameters is not a decision producing legal or
+    similarly significant effects, so Article 22 does not apply; the assessment is
+    recorded rather than left implicit.
+  - Age: 16+ by default (GDPR Article 8); no under-13 use in any market (COPPA), and no
+    design feature aimed at children.
+
+10.7 Accessibility and Consumer Law
+The European Accessibility Act (Directive (EU) 2019/2102) has applied since 28 June 2025 to new consumer-facing services, including mobile apps. Service providers that are microenterprises (fewer than 10 staff and turnover or balance sheet at or below EUR 2 million) are exempt, which may cover the collective, but the exemption is a legal accident, not a design goal: WCAG 2.2 AA remains the engineering bar in §9. In the US, ADA Title III exposure for a consumer app is real, and if the product is ever licensed to a public entity, the DOJ Title II rule requiring WCAG 2.1 AA applies directly.
+
+10.8 Required Release Artifacts
+No public release without all of the following, each with an owner and a review date:    (a) Claims register: every claim, its class, its approved wording, and every surface it
+      appears on (app, store listing, site, press kit, exhibition signage).
+  (b) Substantiation file per Class 1 claim, and per Class 2 claim a clinical evaluation.
+  (c) Instructions for use / quick start containing hearing-safety guidance, headphone
+      and volume warnings, and the binaural-earphone requirement.
+  (d) Privacy notice, DPIA, and consent copy, reviewed against §10.6.
+  (e) AI Act transparency notice and the Article 6(3) assessment, if relied upon.
+  (f) A static, jurisdiction-appropriate crisis-resources link. The app does not triage,
+      diagnose, or intervene; it points to help and stops there.
+  (g) Accessibility conformance report (VPAT-style) against WCAG 2.2 AA, listing the
+      known audio-output limitations from §9.8.
+
+10.9 What a Medical Claim Would Actually Cost
+If Class 2 claims are ever wanted, the plan changes shape: ISO 13485 quality management, IEC 62304 software lifecycle, ISO 14971 risk management, IEC 62366 usability engineering, a clinical evaluation under MEDDEV 2.7/1 rev 4, and a notified body conformity assessment. That is a 12-18 month programme and a different funding profile, not an extra section in a roadmap. Until then, the correct posture is the one in §10.1: describe what the system does, claim only what has been shown, and keep the sensing outputs out of clinical framing.
+
+
+11. Test Strategy
+11.1 Principles
+Three rules shape everything below. First, audio must be deterministic before it can be tested: every stochastic element (the Ornstein-Uhlenbeck fallback, any noise generator, any random seed in the live-coding layer) is seeded, the clock is injected, and renders run through OfflineAudioContext at a pinned sample rate. Second, ground truth comes from synthetic signals with known parameters, not from human recordings, because a human recording has no true jitter value to compare against and real biometric data has no place in CI. Third, invariants (monotonicity, bounds, slew limits, renormalisation) are asserted as properties, not as snapshots that break on every legitimate tuning change.
+
+11.2 Test Layers
++---------------------+--------------------------------------------------------+
+| Layer               | What it covers                                         |
++---------------------+--------------------------------------------------------+
+| Unit                | FFT/window math, Z-score, weight renormalisation,      |
+|                     | envelope and slew logic, feature extractors            |
++---------------------+--------------------------------------------------------+
+| Property-based      | Monotonicity, bounds, idempotence, rate limits         |
++---------------------+--------------------------------------------------------+
+| Golden render       | OfflineAudioContext renders diffed on spectral and     |
+|                     | loudness features, not raw samples                     |
++---------------------+--------------------------------------------------------+
+| Contract            | Telemetry payload schema, proxy error and staleness    |
+|                     | behaviour                                              |
++---------------------+--------------------------------------------------------+
+| Integration         | Sensor burst -> features -> Circumplex -> audio params |
++---------------------+--------------------------------------------------------+
+| E2E device          | Tier A/B/C on real hardware and real browsers          |
++---------------------+--------------------------------------------------------+
+| Accessibility       | axe-core plus manual screen-reader and keyboard scripts|
++---------------------+--------------------------------------------------------+
+| Safety              | AS-* and A11Y-* assertions, loudness and peak meters   |
++---------------------+--------------------------------------------------------+
+| Performance         | AudioWorklet underruns, cold start, memory, battery    |
++---------------------+--------------------------------------------------------+
+| Field               | Exhibition commissioning and the human validation study|
++---------------------+--------------------------------------------------------+
+
+11.3 Signal-Level Ground Truth Harnesses
+These are the tests that decide whether §2.2 and §2.3 produce numbers worth acting on.
+Vocal extractor. Synthesise sustained /a/ with a formant synthesiser (Klatt-style) at known F0 (100, 180, 260 Hz), with controlled perturbation: jitter of 0.3%, 0.8%, 1.5%; shimmer of 2%, 5%, 10%; HNR of 10, 18, 26 dB; and known silence ratios. Assert extraction accuracy: F0 within +/- 2%, jitter within +/- 0.3 percentage points, shimmer within +/- 0.5 points, HNR within +/- 1.5 dB, pause ratio within +/- 5%. These fixtures also run through the degraded path of §7.5 (AGC on, noise suppression on) to confirm that the app disables the features it cannot trust instead of reporting plausible-looking wrong numbers.
+Tremor extractor. Generate accelerometer streams at 30, 50, and 60 Hz containing a gravity vector, a constant bias, white noise at a known SNR, and a sine at 4, 8, and 12 Hz. Assert: frequency estimate within +/- 0.2 Hz; tremor index monotonic in amplitude across a 5-step sweep; bias subtraction removes at least 95% of a 0.4 m/s² offset. Two negative controls are mandatory: gravity plus noise only must produce an index at the calibrated floor, and a walking-like broadband disturbance must be rejected with a "please hold still" prompt rather than scored as arousal. At 30 Hz sampling, 12 Hz sits at 0.8 x Nyquist and a single 300-sample periodogram is too noisy to be reliable, so the harness also asserts that the Tier A path uses 50 Hz sampling and Welch averaging over at least three windows, and that the DeviceMotion resampling path (§7.3) meets the same tolerance at 60 Hz.
+Z-score engine. Assert: fewer than five baseline sessions yields an "insufficient baseline" state rather than a number; sigma is floored (sigma >= max(0.05, 5% of mu)) so a stable metric cannot divide by zero; V_final and A_final are clamped to [-1, 1] after renormalisation, never allowed to exceed the plane; a device-fingerprint change starts a new baseline; and replaying the same stored session twice produces identical coordinates.
+
+11.4 Audio Render and Safety Tests
+Every build renders a fixed set of 10-second and 3-minute scenes offline at 44.1 and 48 kHz and asserts AS-1 to AS-6 and AS-9 from §8.9: integrated loudness, true peak, band limits, click detection via maximum sample-to-sample delta, DC offset, and slew compliance captured by instrumenting parameter setters. Musical or timbral changes are expected; the assertion is on level, spectrum envelope, and rate of change, so the tests survive legitimate sound design. Two additional checks are cheap and catch the most common regressions: an impulse response of the whole graph at three parameter presets, compared within tolerance to catch accidental filter or routing changes, and a startup/shutdown capture that must contain no click at either end.
+
+11.5 Telemetry: Fixtures, Staleness, and the Fallback Model
+The Schumann layer is tested entirely against recorded fixtures, because the upstream sources are unreliable by nature. The fixture set must include: a healthy hour of JSON; a payload with missing modes; a payload with a frozen timestamp (the real 1 September 2025 freeze of the TSU spectrogram feed is the canonical case); malformed JSON; a 30-second timeout; and a CORS failure. Assertions:
+
+  - Staleness: data older than the configured freshness window is never presented as
+    live. The UI switches to "modelled" and says so. A frozen feed is the default case to
+    defend against, not an edge case.
+  - The uncalibrated 0-100 intensity index is never rendered as pT, never labelled as
+    amplitude, and never used as a health variable. It may only modulate a timbre
+    parameter with a documented mapping, or be discarded.
+  - The Ornstein-Uhlenbeck fallback is statistically checked over 10,000 samples: mean
+    within 0.1 Hz of 7.83, standard deviation within the configured band, and lag-1
+    autocorrelation consistent with the chosen time constant.
+  - Switching from live to modelled and back is continuous: the retune respects the
+    4 cents/second limit in §8.6 and produces no click.
+
+11.6 Proxy and Integration Tests
+The Phase 3 proxy is tested with a contract schema on every response and with fault injection for 4xx, 5xx, timeout, and partial payload. Assertions: no upstream key or credential ever appears in a client response or a log; cache TTL is respected; WebSocket reconnection uses exponential backoff with jitter and does not storm; and the proxy refuses to serve a response without a parseable timestamp.
+
+11.7 Live-Coding API
+The live-coding surface is an injection point. It accepts a parameter name from an allowlist and a numeric value, clamps to the range and slew limits, rejects anything else, and never evaluates strings. Tests cover: unknown parameter names, prototype-pollution payloads, NaN/Infinity, values outside range, and rate-limit abuse. CSP is enforced, remote script loading is blocked, and no eval or new Function appears in the bundle.
+
+11.8 Privacy Invariant Tests
+An automated test instruments fetch, XMLHttpRequest, WebSocket, sendBeacon, and worker postMessage during a complete session with a mocked voice input, and fails the build if any audio buffer, raw sample, or frame reaches the network. This is the test that keeps §6.2's claim honest, and it is the reason the claim can be made in marketing at all.
+
+11.9 Accessibility Verification
+axe-core runs on every route in CI with a zero critical/serious threshold, which catches perhaps a third of real problems. The rest is scripted manual work on a release cadence: a keyboard-only pass through a full session, a VoiceOver pass on Tier B, a TalkBack pass on Tier A, a 400% zoom and 320 px reflow check, and a screen-reader announcement check for the quadrant and slider values. A11Y-1 to A11Y-12 (§9.11) are the sign-off list, and each has a named manual or automated owner.
+
+11.10 Device Matrix in CI
+E2E runs on real devices, not emulators, for the paths that matter:
+
+  Tier A: Pixel-class Chrome (current) and one low-end Android (4 GB RAM, older SoC).
+  Tier B: iPhone SE-class Safari on the two most recent iOS majors, both in-tab and as
+          an installed PWA.
+  Tier C: desktop Firefox and desktop Safari, one version each.
+
+The scenarios are the ones that break in the field: permission granted, permission denied, microphone denied after grant, silent switch engaged, incoming call interruption, backgrounding mid-session, offline start, stale telemetry, and headphone channel test failure.
+
+11.11 Performance Budgets
+Budgets are asserted in CI on the low-end Tier A device and on Tier B, because those are the devices that glitch:
+
+  - AudioWorklet underruns: zero over a 10-minute render.
+  - Cold start to interactive: under 3 s on a throttled 4G profile.
+  - Peak JS heap during a session: under 120 MB.
+  - Battery: under 4% for a 20-minute session on the reference device.
+  - Sensor burst CPU: under 10% for the 12-second burst; listeners removed within
+    100 ms of visibilitychange.
+  - Main-thread long tasks: none over 100 ms during audio playback.
+
+11.12 Human Validation Is Not CI
+No automated test can establish that the soundscape relaxes anyone, and the plan should not pretend otherwise by dressing a unit test as efficacy. Before any Class 1 claim is published, run a pre-registered within-subject study with at least 30 participants: primary outcome a validated state measure (for example a six-item state anxiety inventory or a visual analogue calm scale), secondary outcomes HRV (RMSSD) and subjective valence/arousal, with the audio condition compared against silence and against a matched non-adaptive soundscape. Pre-register on OSF, publish the protocol, and treat a null result as informative. EEG entrainment is not measured and therefore not claimed.
+
+11.13 Phase Exit Criteria
++----------------+---------------------------------------------------------------+
+| Phase          | Exit criteria (all must hold)                                 |
++----------------+---------------------------------------------------------------+
+| 1 Audio engine | AS-1..AS-6, AS-9, AS-10 pass on all three tiers; zero         |
+|                | underruns on low-end Tier A and Tier B; startup and shutdown  |
+|                | click-free; deterministic offline renders reproduce exactly   |
++----------------+---------------------------------------------------------------+
+| 2 Sensing      | Vocal and tremor harnesses pass at their tolerances on        |
+|                | synthetic ground truth; degraded paths disable rather than    |
+|                | mis-report; Z-score invariants hold; A11Y-1..A11Y-12 pass;    |
+|                | a full session is completable with keyboard only and with     |
+|                | the vocal stage skipped                                       |
++----------------+---------------------------------------------------------------+
+| 3 Telemetry    | Staleness detection proven against the frozen-feed fixture;   |
+|                | fallback model passes its statistical checks; proxy contract  |
+|                | and fault-injection tests pass; no credential leakage;        |
+|                | privacy invariant test green; baseline storage keyed by       |
+|                | device fingerprint                                            |
++----------------+---------------------------------------------------------------+
+| 4 Field        | Device matrix E2E green on real hardware; installation        |
+|                | commissioned to the §8.8 SPL limits with a hardware kill      |
+|                | switch; claims register and substantiation files signed off;  |
+|                | DPIA complete; human validation study protocol registered     |
++----------------+---------------------------------------------------------------+
+
+11.14 Release Gate and Deliberate Non-Tests
+A build ships only if: no open blocker against AS-*, A11Y-*, or the privacy invariant; telemetry is never labelled live when stale; the claims register matches the shipped copy; and the human validation study protocol exists (even if results are pending).
+Two things are deliberately not tested, and the reason is stated so nobody adds them later believing they are cheap. First, there is no ground-truth test of affect accuracy: the only available label is the user's own self-report, which is the same signal the system is trying to interpret, so a "95% accuracy" number would be circular. Second, there is no automated test of therapeutic benefit; that is §11.12, and it is a study, not a suite. The product is therefore described internally as an interaction device that responds to a user's state, not as a measurement instrument, and every user-facing string is reviewed against that distinction.
+
+
+12. System Implementation Roadmap & Phase Deliverables
+To systematically build, validate, and deploy the Plantavibras application, implementation is divided into four distinct phases:
++-----------------------------------------------------------------------------------+
+|                        APPLICATION IMPLEMENTATION ROADMAP                         |
++--------------------+------------------------------------+-------------------------+
+| Phase              | Key Milestone Deliverables         | Technical Stack         |
++--------------------+------------------------------------+-------------------------+
+| Phase 1: Core Web  | - Web Audio API AudioWorklet Engine| Web Audio API, HTML5,   |
+| Engine & Audio DSP | - Binaural & LFO Oscillator Nodes  | JavaScript (ES2026)     |
+|                    | - Dynamic Entrainment Envelope     |                         |
++--------------------+------------------------------------+-------------------------+
+| Phase 2: Sensor &  | - Generic Sensor API Accelerometer | W3C Generic Sensor API, |
+| Biometric Engine   | - Wasm Vocal Feature Extractor     | WebAssembly, WebAudio   |
+|                    | - Onboarding 2D Touch Canvas UI    |                         |
++--------------------+------------------------------------+-------------------------+
+| Phase 3: Telemetry | - Schumann SRLive Telemetry Proxy  | Node.js / FastAPI,      |
+| & Integration      | - Multi-Session Z-Score Storage    | WebSockets, Redis       |
+|                    | - Live Coding API Interface        |                         |
++--------------------+------------------------------------+-------------------------+
+| Phase 4: Field     | - Public Exhibition Deployment     | PWA, iOS Safari,        |
+| Testing & Release  | - Live Sound Shower Integration    | Android Chrome          |
+|                    | - Mobile Offline PWA Sync          |                         |
++--------------------+------------------------------------+-------------------------+
