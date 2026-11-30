@@ -13,20 +13,23 @@ function pickMimeType(): string | undefined {
   return MIME_TYPES.find((type) => MediaRecorder.isTypeSupported(type))
 }
 
+const ERROR_HINTS: Record<string, string> = {
+  NotAllowedError: 'Microphone access was refused. Allow it and try again.',
+  NotFoundError: 'No microphone was found on this device.',
+  NotReadableError: 'The microphone could not be started, possibly because another app is using it.',
+  SecurityError: 'Microphone access needs HTTPS or localhost.',
+  OverconstrainedError: 'This microphone cannot use the requested settings.',
+  AbortError: 'The recording was interrupted before it finished.',
+  NotSupportedError: 'This WebView cannot record audio in a supported format.',
+}
+
 function describeError(cause: unknown): string {
   if (cause instanceof DOMException) {
-    switch (cause.name) {
-      case 'NotAllowedError':
-        return 'Microphone access was denied. Allow it and try again.'
-      case 'NotFoundError':
-        return 'No microphone was found on this device.'
-      case 'NotReadableError':
-        return 'The microphone is already in use by another app.'
-      case 'SecurityError':
-        return 'Microphone access needs HTTPS or localhost.'
-      default:
-        break
-    }
+    const hint = ERROR_HINTS[cause.name] ?? 'The microphone could not be used.'
+    // The platform's own name and message are kept: a refusal can come from the
+    // OS, the WebView bridge, or the audio device, and only this text says which
+    // layer failed and why, instead of blaming the permission every time.
+    return cause.message ? `${hint} (${cause.name}: ${cause.message})` : `${hint} (${cause.name})`
   }
   return cause instanceof Error ? cause.message : 'Could not use the microphone.'
 }

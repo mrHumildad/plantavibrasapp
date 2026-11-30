@@ -39,4 +39,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Capacitor's WebChromeClient requests this alongside RECORD_AUDIO and
+         denies the WebView capture request if either is not granted. Android
+         refuses undeclared permissions silently, so omitting it makes
+         getUserMedia fail with NotAllowedError even though the OS grant for
+         RECORD_AUDIO is real. It is install-time, so no prompt appears. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 </manifest>
