@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Explorador Interactivo de Frecuencias Neurales — Estética Plantavibras</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter y JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            pvDark: '#121212',
+            pvCard: '#1C1C1C',
+            pvCardHover: '#242424',
+            pvBorder: '#333333',
+            pvNeon: '#E2FF00',
+            pvNeonDim: 'rgba(226, 255, 0, 0.14)',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #121212;
+      color: #FFFFFF;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Personalización del deslizador de rango en amarillo flúor */
+    input[type="range"].pv-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 10px;
+      background: #2A2A2A;
+      border-radius: 999px;
+      outline: none;
+      border: 1px solid #3A3A3A;
+    }
+
+    input[type="range"].pv-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #E2FF00;
+      cursor: pointer;
+      border: 3px solid #121212;
+      box-shadow: 0 0 14px rgba(226, 255, 0, 0.7);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    input[type="range"].pv-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+      box-shadow: 0 0 20px rgba(226, 255, 0, 0.95);
+    }
+
+    input[type="range"].pv-slider::-moz-range-thumb {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #E2FF00;
+      cursor: pointer;
+      border: 3px solid #121212;
+      box-shadow: 0 0 14px rgba(226, 255, 0, 0.7);
+      transition: transform 0.15s ease;
+    }
+
+    /* Scrollbar sutil en oscuro */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #121212;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #333333;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #E2FF00;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-pvDark text-white antialiased selection:bg-pvNeon selection:text-pvDark">
+
+  <!-- Barra superior -->
+  <header class="border-b border-pvBorder bg-pvDark/95 sticky top-0 z-30 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-3.5 h-8 rounded-sm bg-pvNeon shadow-[0_0_12px_rgba(226,255,0,0.6)]"></div>
+        <div>
+          <span class="text-xs font-mono uppercase tracking-widest text-pvNeon block">Biofísica Acústica &amp; Mecanotransducción</span>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+            Mapa Interactivo de Frecuencias Neurales, Ritmo y Vibración
+          </h1>
+        </div>
+      </div>
+
+      <!-- Control de audio opcional con aviso seguro -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button
+          id="testToneBtn"
+          type="button"
+          class="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-pvBorder bg-pvDark hover:border-pvNeon text-xs sm:text-sm font-semibold text-white transition-all focus:outline-none focus:ring-2 focus:ring-pvNeon"
+          title="Reproduce un tono de prueba breve de 220 Hz con envolvente suave"
+        >
+          <span class="text-pvNeon font-mono">▶</span>
+          <span>Probar 220 Hz</span>
+        </button>
+
+        <button
+          id="audioToggleBtn"
+          type="button"
+          class="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-pvBorder bg-pvCard hover:border-pvNeon text-xs sm:text-sm font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-pvNeon"
+          aria-pressed="false"
+        >
+          <span id="audioDot" class="w-2.5 h-2.5 rounded-full bg-neutral-500"></span>
+          <span id="audioBtnLabel">Audio de prueba: OFF</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Aviso de seguridad auditiva y estado detallado del audio -->
+  <div id="audioNotice" class="hidden bg-pvCard border-b border-pvNeon/50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs sm:text-sm">
+      <div class="space-y-1">
+        <p class="text-neutral-200">
+          <span class="text-pvNeon font-bold">Estado de Web Audio:</span>
+          <span id="audioStateDetail" class="text-white font-medium">Desactivado</span>
+        </p>
+        <p class="text-neutral-400 text-xs">
+          Rango audible directo: <span class="font-mono text-white">20 Hz – 2500 Hz</span> con envolvente suave (sin clics). Por debajo de <span class="font-mono text-white">20 Hz</span> emite pulsos rítmicos audibles; por encima de <span class="font-mono text-white">2500 Hz</span> (ultrasonido) no es audible en altavoces.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button
+          id="jumpAudibleBtn"
+          type="button"
+          class="hidden px-3 py-1.5 rounded-lg bg-pvNeon text-pvDark font-bold text-xs hover:brightness-110 transition-all"
+        >
+          Pasar a 220 Hz audibles
+        </button>
+        <button
+          id="playRefAudibleBtn"
+          type="button"
+          class="hidden px-3 py-1.5 rounded-lg border border-pvNeon bg-pvNeonDim text-pvNeon font-semibold text-xs hover:bg-pvNeon hover:text-pvDark transition-all"
+        >
+          Escuchar tono de referencia (220 Hz)
+        </button>
+        <span id="audioStatusTag" class="font-mono text-xs px-2.5 py-1 rounded-lg bg-pvNeonDim text-pvNeon border border-pvNeon/40">
+          Listo
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+
+    <!-- SECCIÓN 1: SELECTOR LOGARÍTMICO + LECTURA EN TIEMPO REAL + CANVAS ONDA -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Panel de control del deslizador -->
+      <div class="lg:col-span-7 bg-pvCard border border-pvBorder rounded-2xl p-5 sm:p-6 flex flex-col justify-between shadow-xl">
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <span class="text-xs font-mono uppercase tracking-wider text-neutral-400">
+              01 · Selector Logarítmico (0,5 Hz – 1 MHz)
+            </span>
+            <span id="domainBadge" class="text-xs font-mono font-bold px-3 py-1 rounded-full bg-pvNeon text-pvDark">
+              Tono Audible / Vibración
+            </span>
+          </div>
+
+          <!-- Lectores numéricos en tiempo real -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
+            <div class="bg-pvDark border border-pvBorder rounded-xl p-3.5">
+              <span class="text-[11px] font-mono uppercase tracking-wider text-neutral-400 block mb-1">Frecuencia</span>
+              <div id="freqDisplay" class="text-2xl sm:text-3xl font-mono font-bold text-pvNeon">100,0 Hz</div>
+              <span id="periodDisplay" class="text-xs font-mono text-neutral-400">Período: 10,00 ms</span>
+            </div>
+
+            <div class="bg-pvDark border border-pvBorder rounded-xl p-3.5">
+              <span class="text-[11px] font-mono uppercase tracking-wider text-neutral-400 block mb-1">Equivalente Rítmico</span>
+              <div id="bpmDisplay" class="text-xl sm:text-2xl font-mono font-bold text-white">—</div>
+              <span id="bpmSubDisplay" class="text-xs text-neutral-400">Pulso (&lt; 30 Hz)</span>
+            </div>
+
+            <div class="bg-pvDark border border-pvBorder rounded-xl p-3.5">
+              <span class="text-[11px] font-mono uppercase tracking-wider text-neutral-400 block mb-1">Nota Musical Aprox.</span>
+              <div id="noteDisplay" class="text-xl sm:text-2xl font-mono font-bold text-white">G2 (-31¢)</div>
+              <span id="noteSubDisplay" class="text-xs text-neutral-400">Rango 20 Hz – 20 kHz</span>
+            </div>
+          </div>
+
+          <!-- Deslizador logarítmico -->
+          <div class="mb-5">
+            <label for="logFreqSlider" class="sr-only">Selector logarítmico de frecuencia</label>
+            <input
+              id="logFreqSlider"
+              type="range"
+              min="0"
+              max="1000"
+              step="1"
+              value="365"
+              class="pv-slider"
+            />
+            <div class="flex justify-between text-[11px] font-mono text-neutral-400 mt-2">
+              <span>0,5 Hz</span>
+              <span>10 Hz</span>
+              <span>100 Hz</span>
+              <span>1 kHz</span>
+              <span>20 kHz</span>
+              <span>1 MHz</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Botones rápidos de preselección -->
+        <div>
+          <span class="text-xs font-mono uppercase tracking-wider text-neutral-400 block mb-2.5">
+            Preselecciones clave:
+          </span>
+          <div id="presetContainer" class="flex flex-wrap gap-2">
+            <!-- Se generan dinámicamente -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Visualizador de onda/pulso en Canvas + estado activo -->
+      <div class="lg:col-span-5 bg-pvCard border border-pvBorder rounded-2xl p-5 sm:p-6 flex flex-col justify-between shadow-xl">
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-mono uppercase tracking-wider text-neutral-400">
+              Visualización de Onda / Pulso
+            </span>
+            <span id="couplingTag" class="text-xs font-mono text-pvNeon">
+              Contacto / Vía Auditiva
+            </span>
+          </div>
+
+          <!-- Contenedor fluido del Canvas -->
+          <div id="canvasWrapper" class="w-full h-44 bg-pvDark border border-pvBorder rounded-xl overflow-hidden relative">
+            <canvas id="waveCanvas" class="w-full h-full block"></canvas>
+          </div>
+        </div>
+
+        <!-- Resumen de mecanismos activos en la frecuencia actual -->
+        <div class="mt-4 bg-pvDark border border-pvBorder rounded-xl p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-mono uppercase tracking-wider text-pvNeon font-semibold">
+              Estructuras activas en esta frecuencia
+            </span>
+            <span id="activeCountBadge" class="text-xs font-mono bg-pvNeonDim text-pvNeon px-2 py-0.5 rounded-md">
+              0 activas
+            </span>
+          </div>
+          <div id="activeMechanismsList" class="text-sm text-neutral-200 space-y-1.5">
+            <!-- Dinámico -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECCIÓN 2: GRÁFICO VISUAL COMPARATIVO DE ESPECTRO (ESCALA LOGARÍTMICA 0.5 Hz - 1 MHz) -->
+    <section class="bg-pvCard border border-pvBorder rounded-2xl p-5 sm:p-6 shadow-xl">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
+        <div>
+          <span class="text-xs font-mono uppercase tracking-wider text-pvNeon block mb-1">
+            02 · Espectro Logarítmico Comparativo (0,5 Hz – 1 MHz)
+          </span>
+          <h2 class="text-xl sm:text-2xl font-bold text-white">
+            Ventanas Frecuenciales por Mecanismo y Estructura
+          </h2>
+        </div>
+        <p class="text-xs text-neutral-400 max-w-md">
+          La línea vertical en <span class="text-pvNeon font-semibold">amarillo flúor</span> marca tu frecuencia actual. Haz clic en cualquier barra para saltar a su rango óptimo.
+        </p>
+      </div>
+
+      <!-- Contenedor del gráfico interactivo -->
+      <div class="relative bg-pvDark border border-pvBorder rounded-xl p-4 sm:p-5 overflow-x-auto">
+        <div class="min-w-[640px] relative">
+          <!-- Eje superior de marcas logarítmicas -->
+          <div id="spectrumAxisTop" class="relative h-6 border-b border-pvBorder mb-4 text-[11px] font-mono text-neutral-400">
+            <!-- Marcas generadas por JS -->
+          </div>
+
+          <!-- Línea vertical indicadora de frecuencia seleccionada -->
+          <div
+            id="spectrumCursor"
+            class="absolute top-6 bottom-0 w-0.5 bg-pvNeon shadow-[0_0_10px_#E2FF00] pointer-events-none z-20 transition-all duration-75"
+            style="left: 36.5%;"
+          >
+            <div class="w-2.5 h-2.5 rounded-full bg-pvNeon -translate-x-1 -translate-y-1"></div>
+          </div>
+
+          <!-- Filas de barras del espectro -->
+          <div id="spectrumBarsContainer" class="space-y-4 relative z-10">
+            <!-- Generadas dinámicamente -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECCIÓN 3: TABLA / TARJETAS INTERACTIVAS DETALLADAS CON FILTROS -->
+    <section class="space-y-5">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <span class="text-xs font-mono uppercase tracking-wider text-pvNeon block mb-1">
+            03 · Matriz Fisiológica y Musical Detallada
+          </span>
+          <h2 class="text-xl sm:text-2xl font-bold text-white">
+            Comparativa de Mecanismos, Traducción Rítmica y Acoplamiento
+          </h2>
+        </div>
+
+        <!-- Filtros por categoría -->
+        <div id="categoryFilters" class="flex flex-wrap gap-2" role="group" aria-label="Filtrar mecanismos por categoría">
+          <button type="button" data-filter="all" class="filter-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-pvNeon bg-pvNeon text-pvDark transition-all">
+            Todos (4)
+          </button>
+          <button type="button" data-filter="piel" class="filter-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-pvBorder bg-pvCard text-neutral-200 hover:border-pvNeon transition-all">
+            Tacto / Piel
+          </button>
+          <button type="button" data-filter="musculo" class="filter-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-pvBorder bg-pvCard text-neutral-200 hover:border-pvNeon transition-all">
+            Músculo / Tendón
+          </button>
+          <button type="button" data-filter="nervioso" class="filter-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-pvBorder bg-pvCard text-neutral-200 hover:border-pvNeon transition-all">
+            Tejido Nervioso / Piezo
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel de detalle fisiológico y acústico al seleccionar una fila/tarjeta -->
+      <div id="detailDrawer" class="bg-pvCard border-2 border-pvNeon rounded-2xl p-5 sm:p-6 shadow-[0_0_24px_rgba(226,255,0,0.12)] transition-all">
+        <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4 pb-4 border-b border-pvBorder">
+          <div>
+            <div class="flex flex-wrap items-center gap-2 mb-1.5">
+              <span id="detailCategoryBadge" class="text-xs font-mono uppercase px-2.5 py-0.5 rounded-md bg-pvNeon text-pvDark font-bold">
+                Tacto / Piel
+              </span>
+              <span id="detailOptimalFreqBadge" class="text-xs font-mono text-pvNeon">
+                Frecuencia central seleccionada: 150 Hz
+              </span>
+            </div>
+            <h3 id="detailTitle" class="text-xl sm:text-2xl font-bold text-white">
+              Phase locking (piel / tacto vibratorio)
+            </h3>
+          </div>
+          <button
+            id="jumpToOptimalBtn"
+            type="button"
+            class="self-start px-4 py-2 rounded-xl bg-pvNeon text-pvDark font-bold text-xs sm:text-sm hover:brightness-110 transition-all shrink-0"
+          >
+            Centrar en frecuencia óptima
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
+          <div class="bg-pvDark border border-pvBorder rounded-xl p-4">
+            <span class="text-xs font-mono uppercase text-neutral-400 block mb-1.5">Acoplamiento Físico Requerido</span>
+            <p id="detailCouplingText" class="text-sm text-white leading-relaxed"></p>
+          </div>
+          <div class="bg-pvDark border border-pvBorder rounded-xl p-4">
+            <span class="text-xs font-mono uppercase text-neutral-400 block mb-1.5">Fisiología y Vía Neural</span>
+            <p id="detailPhysiologyText" class="text-sm text-white leading-relaxed"></p>
+          </div>
+          <div class="bg-pvDark border border-pvBorder rounded-xl p-4">
+            <span class="text-xs font-mono uppercase text-pvNeon block mb-1.5">Matiz Clave (Aire vs. Contacto vs. US)</span>
+            <p id="detailNuanceText" class="text-sm text-neutral-200 leading-relaxed"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabla interactiva en escritorio / Tarjetas adaptables en móvil -->
+      <div class="bg-pvCard border border-pvBorder rounded-2xl overflow-hidden shadow-xl">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-pvBorder bg-pvDark/80 text-xs font-mono uppercase tracking-wider text-neutral-400">
+                <th class="py-4 px-5">Mecanismo / Estructura</th>
+                <th class="py-4 px-5">Rango de frecuencia de referencia</th>
+                <th class="py-4 px-5">Traducción musical / rítmica</th>
+                <th class="py-4 px-5">Qué ocurre y matiz clave</th>
+              </tr>
+            </thead>
+            <tbody id="mechanismsTableBody" class="divide-y divide-pvBorder text-sm">
+              <!-- Filas generadas por JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Nota metodológica al pie -->
+    <footer class="border-t border-pvBorder pt-5 pb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-neutral-400">
+      <p>
+        <strong class="text-white">Clave biofísica:</strong> El ritmo musical (<span class="font-mono text-pvNeon">1–10 Hz</span>) organiza la sincronía auditivo-motora; el contacto mecánico (<span class="font-mono text-pvNeon">20–300 Hz</span>) activa mecanorreceptores cutáneos y musculares; el ultrasonido (<span class="font-mono text-pvNeon">&gt;20 kHz</span>) activa efectos piezoeléctricos directos.
+      </p>
+      <span class="font-mono text-neutral-500 shrink-0">Escala Log: 0,5 Hz – 1 MHz</span>
+    </footer>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. DATOS DE REFERENCIA CIENTÍFICA Y MUSICAL
+    // =========================================================================
+    const MIN_FREQ = 0.5;
+    const MAX_FREQ = 1000000; // 1 MHz
+    const LOG_MIN = Math.log10(MIN_FREQ);
+    const LOG_MAX = Math.log10(MAX_FREQ);
+
+    // Preselecciones rápidas para explorar puntos clave
+    const PRESETS = [
+      { label: '2 Hz · 120 BPM', freq: 2, tag: 'Pulso rítmico' },
+      { label: '40 Hz · Meissner', freq: 40, tag: 'Tacto superficial' },
+      { label: '100 Hz · TVR / Fase', freq: 100, tag: 'Huso Ia / Tono' },
+      { label: '200 Hz · Pacini', freq: 200, tag: 'Vibración profunda' },
+      { label: '500 Hz · Phase Locking', freq: 500, tag: 'Vía auditiva' },
+      { label: '500 kHz · Ultrasonido Piezo', freq: 500000, tag: 'Piezo1/2 directo' }
+    ];
+
+    // Las 4 filas principales de la tabla con metadatos interactivos
+    const MECHANISMS_DATA = [
+      {
+        id: 'phase-locking-piel',
+        category: 'piel',
+        categoryLabel: 'Tacto / Piel',
+        title: 'Phase locking (piel / tacto vibratorio)',
+        freqText: '~20–60 Hz (Meissner) y ~100–300 Hz (Pacini); ritmo/pulso en ~1–25 Hz',
+        musicalText: 'Ritmo: pulsos/golpes de ~60–300 BPM (~1–5 Hz) o redobles rápidos. Tono/vibración: notas graves/medias (~50–300 Hz, p. ej. bajo o bombo).',
+        keyEffectText: 'Las fibras aferentes táctiles (Aβ) pueden sincronizar sus disparos con la fase de la vibración o el ritmo mecánico si hay contacto suficiente, no por un tono suave en el aire.',
+        optimalFreq: 180,
+        ranges: [
+          { min: 1, max: 25, label: 'Ritmo / Pulso (1–25 Hz)', primary: false },
+          { min: 20, max: 60, label: 'Meissner (20–60 Hz)', primary: true },
+          { min: 100, max: 300, label: 'Pacini (100–300 Hz)', primary: true }
+        ],
+        detail: {
+          coupling: 'Requiere contacto mecánico directo sobre la piel (actuador vibratorio, superficie rugosa o resonancia física transmitida por soporte).',
+          physiology: 'Los corpúsculos de Meissner (superficiales, 20–60 Hz) y de Pacini (profundos, 100–300 Hz) filtran presiones estáticas y disparan potenciales de acción sincronizados 1:1 o en submúltiplos en fibras mielinizadas rápidas Aβ (33–75 m/s).',
+          nuance: 'Un tono suave escuchado por altavoz en el aire ejerce presiones del orden de pascales (~nN por célula), insuficientes para activar receptores cutáneos; el acoplamiento sólido evita la pérdida de impedancia aire-piel.'
+        }
+      },
+      {
+        id: 'tvr-muscular',
+        category: 'musculo',
+        categoryLabel: 'Músculo / Tendón',
+        title: 'TVR (Reflejo Vibratorio Tónico — Husos / Fibras Ia)',
+        freqText: '~80–150 Hz (con estudios también desde ~20–50 Hz en vibración mecánica)',
+        musicalText: 'Tono/vibración: notas graves sostenidas o vibraciones cercanas a 80–150 Hz (aprox. entre un E2 grave ≈ 82,4 Hz y un D3 ≈ 146,8 Hz).',
+        keyEffectText: 'Requiere vibración mecánica directa sobre músculo o tendón; activa aferencias Ia y puede inducir contracción refleja tónica, no ocurre con música escuchada por altavoz.',
+        optimalFreq: 100,
+        ranges: [
+          { min: 20, max: 80, label: 'Rango estudio (20–80 Hz)', primary: false },
+          { min: 80, max: 150, label: 'Óptimo TVR (80–150 Hz)', primary: true }
+        ],
+        detail: {
+          coupling: 'Vibración mecánica localizada aplicada directamente sobre el vientre muscular o el tendón (p. ej. tendón de Aquiles o bíceps).',
+          physiology: 'Cada ciclo vibratorio micro-estira el huso muscular, disparando trenes de alta frecuencia en terminaciones primarias Ia que excitan motoneuronas alfa en la médula espinal (contracción refleja involuntaria e ilusiones cinestésicas).',
+          nuance: 'Aunque 82–147 Hz equivale musicalmente a notas graves (E2–D3), escuchar esas notas por auriculares o altavoces no genera deformación mecánica tendinosa para disparar el TVR.'
+        }
+      },
+      {
+        id: 'fibras-ib-golgi',
+        category: 'musculo',
+        categoryLabel: 'Músculo / Tendón',
+        title: 'Fibras Ib (órganos tendinosos de Golgi)',
+        freqText: 'No tienen una "frecuencia musical óptima" propia; responden a tensión/tracción (y en vibración se evalúan junto a la carga/contracción muscular)',
+        musicalText: 'Ritmo: cambios rítmicos de carga o tensión muscular (por ejemplo, movimientos o pulsos rítmicos de fuerza de ~0,5–5 Hz).',
+        keyEffectText: 'Detectan tensión en la unión musculotendinosa y modulan motoneuronas (inhibición autógena o regulación en locomoción); un sonido musical por sí solo no genera tensión tendinosa relevante.',
+        optimalFreq: 2,
+        ranges: [
+          { min: 0.5, max: 5, label: 'Pulsos rítmicos de carga/tensión (0,5–5 Hz)', primary: true }
+        ],
+        detail: {
+          coupling: 'Tracción mecánica activa (contracción muscular) o estiramiento pasivo intenso transmitido a las fibras de colágeno del tendón.',
+          physiology: 'Las aferencias Ib informan sobre la fuerza muscular desarrollada y regulan la excitabilidad motora (inhibición autógena en reposo y soporte de carga durante la marcha).',
+          nuance: 'No sintonizan una frecuencia tonal acústica; su vínculo con la música es puramente motor/rítmico cuando el cuerpo ejecuta ciclos de fuerza o movimiento al compás (30–300 BPM).'
+        }
+      },
+      {
+        id: 'tejido-nervioso-conjunto',
+        category: 'nervioso',
+        categoryLabel: 'Tejido Nervioso / Piezo',
+        title: 'Tejido nervioso (en conjunto)',
+        freqText: 'Vía auditiva: ~20 Hz–20 kHz (phase locking subcortical < ~1000 Hz). Ultrasonido directo/piezo: > 20 kHz (p. ej. 250 kHz–1 MHz)',
+        musicalText: 'Ritmo: ~1–10 Hz (acompasamiento rítmico/atencional). Audible: melodía, armonía y percusión.',
+        keyEffectText: 'La música y el ritmo actúan principalmente sobre la vía auditiva y redes cerebrales/motoras; para efectos piezoeléctricos directos en tejido nervioso se necesita ultrasonido y presiones mucho mayores que las del sonido audible.',
+        optimalFreq: 500000,
+        ranges: [
+          { min: 1, max: 10, label: 'Entrainment rítmico (1–10 Hz)', primary: false },
+          { min: 20, max: 1000, label: 'Phase locking auditivo (20–1000 Hz)', primary: false },
+          { min: 1000, max: 20000, label: 'Tonotopía audible (1–20 kHz)', primary: false },
+          { min: 250000, max: 1000000, label: 'Ultrasonido Piezo directo (250 kHz–1 MHz)', primary: true }
+        ],
+        detail: {
+          coupling: 'Vía aérea/ósea para audición (20 Hz–20 kHz); transductor piezoeléctrico focalizado con gel acoplador (tFUS) para neuromodulación ultrasónica (>20 kHz).',
+          physiology: 'En audición, las células ciliadas (complejo MET con Piezo1/2) transducen el sonido y preservan fase hasta ~1 kHz. En ultrasonido (250 kHz–1 MHz), la fuerza de radiación acústica y presiones en MPa abren canales Piezo1 o modulan capacitancia de membrana.',
+          nuance: 'Mientras un tono de 100 Hz a 100 dB ejerce ~6 nN sobre una neurona (solo vía auditiva), el ultrasonido a 1 MHz / 1 W/cm² ejerce ~0,3 mN (50 000× más fuerza), permitiendo neuromodulación piezoeléctrica directa.'
+        }
+      }
+    ];
+
+    // Las 5 barras visuales solicitadas para el gráfico comparativo de espectro
+    const SPECTRUM_ROWS = [
+      {
+        mechanismId: 'phase-locking-piel',
+        name: '1. Phase locking (Piel / Tacto)',
+        subtitle: 'Ritmo ~1–25 Hz · Meissner ~20–60 Hz · Pacini ~100–300 Hz',
+        segments: [
+          { min: 1, max: 25, label: 'Ritmo 1–25 Hz', opacity: 0.45 },
+          { min: 20, max: 60, label: 'Meissner 20–60 Hz', opacity: 0.85 },
+          { min: 100, max: 300, label: 'Pacini 100–300 Hz', opacity: 1.0 }
+        ],
+        targetFreq: 180
+      },
+      {
+        mechanismId: 'tvr-muscular',
+        name: '2. TVR (Husos / Fibras Ia)',
+        subtitle: 'Estudios ~20–50 Hz · Rango óptimo ~80–150 Hz',
+        segments: [
+          { min: 20, max: 80, label: '20–80 Hz', opacity: 0.45 },
+          { min: 80, max: 150, label: 'Óptimo 80–150 Hz', opacity: 1.0 }
+        ],
+        targetFreq: 100
+      },
+      {
+        mechanismId: 'fibras-ib-golgi',
+        name: '3. Fibras Ib (Órganos de Golgi)',
+        subtitle: 'Cambios rítmicos de carga/tensión ~0,5–5 Hz (sin frecuencia tonal)',
+        segments: [
+          { min: 0.5, max: 5, label: 'Carga rítmica 0,5–5 Hz', opacity: 0.9 }
+        ],
+        targetFreq: 2
+      },
+      {
+        mechanismId: 'tejido-nervioso-conjunto',
+        name: '4. Tejido Nervioso — Vía Auditiva',
+        subtitle: 'Ritmo ~1–10 Hz · Phase locking <1 kHz · Audible 20 Hz–20 kHz',
+        segments: [
+          { min: 1, max: 10, label: 'Ritmo 1–10 Hz', opacity: 0.4 },
+          { min: 20, max: 1000, label: 'Phase locking <1 kHz', opacity: 0.9 },
+          { min: 1000, max: 20000, label: 'Tonotopía 1–20 kHz', opacity: 0.55 }
+        ],
+        targetFreq: 500
+      },
+      {
+        mechanismId: 'tejido-nervioso-conjunto',
+        name: '5. Tejido Nervioso — Ultrasonido Piezo',
+        subtitle: '>20 kHz (p. ej. 250 kHz–1 MHz para Piezo1/2 y cavitación)',
+        segments: [
+          { min: 20000, max: 250000, label: 'US bajo', opacity: 0.45 },
+          { min: 250000, max: 1000000, label: 'Óptimo Piezo 250 kHz–1 MHz', opacity: 1.0 }
+        ],
+        targetFreq: 500000
+      }
+    ];
+
+    // =========================================================================
+    // 2. ESTADO GLOBAL Y UTILIDADES DE CONVERSIÓN LOGARÍTMICA / MUSICAL
+    // =========================================================================
+    const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    let currentFreq = 100;
+    let selectedMechanismId = 'phase-locking-piel';
+    let currentFilter = 'all';
+
+    // Estado del Canvas
+    const waveCanvas = document.getElementById('waveCanvas');
+    const waveCtx = waveCanvas.getContext('2d');
+    let wavePhase = 0;
+
+    // Estado de Web Audio API
+    let audioCtx = null;
+    let masterGain = null;
+    let toneOsc = null;
+    let toneGain = null;
+    let pulseTimer = null;
+    let audioEnabled = false;
+    let activeAudioMode = 'off'; // 'off' | 'tone' | 'pulse' | 'silent-range'
+
+    // =========================================================================
+    // 2B. FUNCIONES DE CONVERSIÓN LOGARÍTMICA, FORMATO Y NOTA MUSICAL
+    // =========================================================================
+    function sliderToFreq(sliderVal) {
+      const ratio = Number(sliderVal) / 1000;
+      const logVal = LOG_MIN + ratio * (LOG_MAX - LOG_MIN);
+      return Math.pow(10, logVal);
+    }
+
+    function freqToSlider(freq) {
+      const clamped = Math.max(MIN_FREQ, Math.min(MAX_FREQ, freq));
+      const ratio = (Math.log10(clamped) - LOG_MIN) / (LOG_MAX - LOG_MIN);
+      return Math.round(ratio * 1000);
+    }
+
+    function freqToPercent(freq) {
+      const clamped = Math.max(MIN_FREQ, Math.min(MAX_FREQ, freq));
+      return ((Math.log10(clamped) - LOG_MIN) / (LOG_MAX - LOG_MIN)) * 100;
+    }
+
+    function formatFreq(freq) {
+      if (freq >= 1000000) return `${(freq / 1000000).toFixed(2).replace('.', ',')} MHz`;
+      if (freq >= 1000) return `${(freq / 1000).toFixed(freq >= 10000 ? 1 : 2).replace('.', ',')} kHz`;
+      if (freq >= 10) return `${freq.toFixed(1).replace('.', ',')} Hz`;
+      return `${freq.toFixed(2).replace('.', ',')} Hz`;
+    }
+
+    function formatPeriod(freq) {
+      const periodSec = 1 / freq;
+      if (periodSec >= 1) return `Período: ${periodSec.toFixed(2).replace('.', ',')} s`;
+      if (periodSec >= 0.001) return `Período: ${(periodSec * 1000).toFixed(2).replace('.', ',')} ms`;
+      return `Período: ${(periodSec * 1000000).toFixed(2).replace('.', ',')} µs`;
+    }
+
+    function freqToMusicalNote(freq) {
+      if (freq < 20) {
+        return { note: 'Sub-audible', sub: 'Pulso rítmico (< 20 Hz)' };
+      }
+      if (freq > 20000) {
+        return { note: 'Ultrasonido', sub: 'Fuera de audición (> 20 kHz)' };
+      }
+      const midi = Math.round(69 + 12 * Math.log2(freq / 440));
+      const noteFreq = 440 * Math.pow(2, (midi - 69) / 12);
+      const cents = Math.round(1200 * Math.log2(freq / noteFreq));
+      const noteName = NOTE_NAMES[((midi % 12) + 12) % 12];
+      const octave = Math.floor(midi / 12) - 1;
+      const sign = cents >= 0 ? '+' : '';
+      return {
+        note: `${noteName}${octave} (${sign}${cents}¢)`,
+        sub: `Ref. A4 = 440 Hz`
+      };
+    }
+
+    // Determina qué mecanismos están activos a la frecuencia actual
+    function getActiveMechanisms(freq) {
+      const active = [];
+      MECHANISMS_DATA.forEach(mech => {
+        const matchedRanges = mech.ranges.filter(r => freq >= r.min && freq <= r.max);
+        if (matchedRanges.length > 0) {
+          active.push({
+            mechanism: mech,
+            matchedLabels: matchedRanges.map(r => r.label)
+          });
+        }
+      });
+      return active;
+    }
+
+    // =========================================================================
+    // 3. RENDERIZADO DE INTERFAZ, ESPECTRO LOGARÍTMICO Y TABLA INTERACTIVA
+    // =========================================================================
+    function renderPresets() {
+      const container = document.getElementById('presetContainer');
+      if (!container) return;
+      container.innerHTML = '';
+
+      PRESETS.forEach(preset => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'preset-btn px-3 py-2 rounded-xl border border-pvBorder bg-pvDark hover:border-pvNeon text-xs font-mono text-neutral-200 transition-all flex items-center gap-1.5';
+        btn.dataset.freq = String(preset.freq);
+        btn.innerHTML = `<span class="text-pvNeon font-bold">${preset.label}</span><span class="text-neutral-400 hidden sm:inline">(${preset.tag})</span>`;
+        btn.addEventListener('click', () => setFrequency(preset.freq));
+        container.appendChild(btn);
+      });
+    }
+
+    function renderSpectrumAxisAndBars() {
+      const axisTop = document.getElementById('spectrumAxisTop');
+      const barsContainer = document.getElementById('spectrumBarsContainer');
+      if (!axisTop || !barsContainer) return;
+
+      const ticks = [0.5, 2, 10, 50, 200, 1000, 5000, 20000, 100000, 500000, 1000000];
+      axisTop.innerHTML = '';
+      ticks.forEach(t => {
+        const pct = freqToPercent(t);
+        const tickEl = document.createElement('div');
+        tickEl.className = 'absolute top-0 -translate-x-1/2 flex flex-col items-center';
+        tickEl.style.left = `${pct}%`;
+        tickEl.innerHTML = `<span>${formatFreq(t).replace(',00', '').replace(',0', '')}</span><span class="w-px h-2 bg-pvBorder mt-1"></span>`;
+        axisTop.appendChild(tickEl);
+      });
+
+      barsContainer.innerHTML = '';
+      SPECTRUM_ROWS.forEach(row => {
+        const rowWrapper = document.createElement('div');
+        rowWrapper.className = 'group cursor-pointer';
+        rowWrapper.addEventListener('click', () => {
+          selectedMechanismId = row.mechanismId;
+          updateDetailPanel();
+          setFrequency(row.targetFreq);
+        });
+
+        const header = document.createElement('div');
+        header.className = 'flex items-center justify-between text-xs mb-1';
+        header.innerHTML = `
+          <span class="font-semibold text-white group-hover:text-pvNeon transition-colors">${row.name}</span>
+          <span class="font-mono text-neutral-400">${row.subtitle}</span>
+        `;
+
+        const track = document.createElement('div');
+        track.className = 'relative h-6 bg-pvCard border border-pvBorder rounded-lg overflow-hidden group-hover:border-pvNeon/60 transition-colors';
+
+        row.segments.forEach(seg => {
+          const leftPct = freqToPercent(seg.min);
+          const rightPct = freqToPercent(seg.max);
+          const widthPct = Math.max(1.2, rightPct - leftPct);
+
+          const bar = document.createElement('div');
+          bar.className = 'absolute top-0.5 bottom-0.5 rounded-md flex items-center px-2 overflow-hidden whitespace-nowrap text-[10px] font-mono font-bold text-pvDark';
+          bar.style.left = `${leftPct}%`;
+          bar.style.width = `${widthPct}%`;
+          bar.style.backgroundColor = `rgba(226, 255, 0, ${seg.opacity})`;
+          bar.title = seg.label;
+          if (widthPct > 11) {
+            bar.textContent = seg.label;
+          }
+          track.appendChild(bar);
+        });
+
+        rowWrapper.appendChild(header);
+        rowWrapper.appendChild(track);
+        barsContainer.appendChild(rowWrapper);
+      });
+    }
+
+    function updateDetailPanel() {
+      const mech = MECHANISMS_DATA.find(m => m.id === selectedMechanismId) || MECHANISMS_DATA[0];
+      document.getElementById('detailCategoryBadge').textContent = mech.categoryLabel;
+      document.getElementById('detailOptimalFreqBadge').textContent = `Frecuencia de referencia: ${formatFreq(mech.optimalFreq)}`;
+      document.getElementById('detailTitle').textContent = mech.title;
+      document.getElementById('detailCouplingText').textContent = mech.detail.coupling;
+      document.getElementById('detailPhysiologyText').textContent = mech.detail.physiology;
+      document.getElementById('detailNuanceText').textContent = mech.detail.nuance;
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('mechanismsTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const filtered = currentFilter === 'all'
+        ? MECHANISMS_DATA
+        : MECHANISMS_DATA.filter(m => m.category === currentFilter);
+
+      filtered.forEach(mech => {
+        const isSelected = mech.id === selectedMechanismId;
+        const isFreqActive = mech.ranges.some(r => currentFreq >= r.min && currentFreq <= r.max);
+
+        const tr = document.createElement('tr');
+        tr.className = `cursor-pointer transition-colors ${isSelected ? 'bg-pvNeonDim' : 'hover:bg-pvCardHover'}`;
+        tr.addEventListener('click', () => {
+          selectedMechanismId = mech.id;
+          updateDetailPanel();
+          renderTable();
+        });
+
+        tr.innerHTML = `
+          <td class="py-4 px-5 align-top">
+            <div class="flex items-center gap-2 mb-1">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0 ${isFreqActive ? 'bg-pvNeon shadow-[0_0_8px_#E2FF00]' : 'bg-neutral-600'}"></span>
+              <span class="font-bold text-white">${mech.title}</span>
+            </div>
+            <span class="inline-block text-[11px] font-mono px-2 py-0.5 rounded bg-pvDark border border-pvBorder text-neutral-300">
+              ${mech.categoryLabel}
+            </span>
+          </td>
+          <td class="py-4 px-5 align-top font-mono text-xs text-pvNeon leading-relaxed">
+            ${mech.freqText}
+          </td>
+          <td class="py-4 px-5 align-top text-xs text-neutral-200 leading-relaxed">
+            ${mech.musicalText}
+          </td>
+          <td class="py-4 px-5 align-top text-xs text-neutral-300 leading-relaxed">
+            ${mech.keyEffectText}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function setFrequency(freq) {
+      currentFreq = Math.max(MIN_FREQ, Math.min(MAX_FREQ, freq));
+
+      const slider = document.getElementById('logFreqSlider');
+      if (slider) slider.value = String(freqToSlider(currentFreq));
+
+      document.getElementById('freqDisplay').textContent = formatFreq(currentFreq);
+      document.getElementById('periodDisplay').textContent = formatPeriod(currentFreq);
+
+      // Equivalente rítmico (BPM)
+      const bpmDisplay = document.getElementById('bpmDisplay');
+      const bpmSubDisplay = document.getElementById('bpmSubDisplay');
+      if (currentFreq <= 30) {
+        const bpm = currentFreq * 60;
+        bpmDisplay.textContent = `${bpm < 100 ? bpm.toFixed(1).replace('.', ',') : Math.round(bpm)} BPM`;
+        bpmSubDisplay.textContent = currentFreq <= 10 ? 'Pulso rítmico / motor' : 'Redoble / vibración grave';
+      } else {
+        bpmDisplay.textContent = '—';
+        bpmSubDisplay.textContent = 'Fuera de pulso (< 30 Hz)';
+      }
+
+      // Nota musical aproximada
+      const noteInfo = freqToMusicalNote(currentFreq);
+      document.getElementById('noteDisplay').textContent = noteInfo.note;
+      document.getElementById('noteSubDisplay').textContent = noteInfo.sub;
+
+      // Dominio físico y acoplamiento
+      const domainBadge = document.getElementById('domainBadge');
+      const couplingTag = document.getElementById('couplingTag');
+      if (currentFreq < 20) {
+        domainBadge.textContent = 'Infrasonido / Pulso Rítmico';
+        couplingTag.textContent = 'Ritmo / Carga Mecánica';
+      } else if (currentFreq <= 20000) {
+        domainBadge.textContent = 'Tono Audible / Vibración';
+        couplingTag.textContent = 'Contacto / Vía Auditiva';
+      } else {
+        domainBadge.textContent = 'Ultrasonido (> 20 kHz)';
+        couplingTag.textContent = 'Transductor Focalizado (tFUS)';
+      }
+
+      // Cursor en espectro logarítmico
+      const cursor = document.getElementById('spectrumCursor');
+      if (cursor) {
+        cursor.style.left = `${freqToPercent(currentFreq)}%`;
+      }
+
+      // Lista de mecanismos activos en esta frecuencia
+      const activeList = getActiveMechanisms(currentFreq);
+      const countBadge = document.getElementById('activeCountBadge');
+      const listContainer = document.getElementById('activeMechanismsList');
+      countBadge.textContent = `${activeList.length} ${activeList.length === 1 ? 'activa' : 'activas'}`;
+
+      if (activeList.length === 0) {
+        listContainer.innerHTML = `<p class="text-xs text-neutral-400">Sin ventana óptima principal aquí; observa cómo cambia el acoplamiento entre rango audible y ultrasonido (&gt;20 kHz).</p>`;
+      } else {
+        listContainer.innerHTML = activeList.map(item => `
+          <div class="flex items-start gap-2 text-xs">
+            <span class="text-pvNeon font-bold mt-0.5">●</span>
+            <div>
+              <span class="font-semibold text-white">${item.mechanism.title}:</span>
+              <span class="text-neutral-300"> ${item.matchedLabels.join(' · ')}</span>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // Resaltar preset activo si coincide
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        const pFreq = Number(btn.dataset.freq);
+        const isMatch = Math.abs(Math.log10(pFreq) - Math.log10(currentFreq)) < 0.03;
+        if (isMatch) {
+          btn.classList.add('border-pvNeon', 'bg-pvNeonDim');
+        } else {
+          btn.classList.remove('border-pvNeon', 'bg-pvNeonDim');
+        }
+      });
+
+      renderTable();
+      updateAudioFrequency();
+    }
+
+    // =========================================================================
+    // 4. VISUALIZADOR EN CANVAS (ONDA / PULSO RÍTMICO / PORTADORA ULTRASÓNICA)
+    // =========================================================================
+    function resizeCanvas() {
+      const wrapper = document.getElementById('canvasWrapper');
+      if (!wrapper || !waveCanvas) return;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = wrapper.getBoundingClientRect();
+      waveCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      waveCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      waveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function drawWave() {
+      const wrapper = document.getElementById('canvasWrapper');
+      if (!wrapper || !waveCanvas) return;
+      const width = wrapper.clientWidth;
+      const height = wrapper.clientHeight;
+      const midY = height / 2;
+
+      waveCtx.clearRect(0, 0, width, height);
+
+      // Cuadrícula sutil de referencia
+      waveCtx.strokeStyle = '#242424';
+      waveCtx.lineWidth = 1;
+      waveCtx.beginPath();
+      waveCtx.moveTo(0, midY);
+      waveCtx.lineTo(width, midY);
+      waveCtx.stroke();
+
+      // Velocidad y densidad visual escaladas logarítmicamente para legibilidad
+      const logNorm = (Math.log10(currentFreq) - LOG_MIN) / (LOG_MAX - LOG_MIN);
+      const cycles = 1.5 + logNorm * 18;
+      const speed = 0.03 + logNorm * 0.14;
+      wavePhase += speed;
+
+      waveCtx.strokeStyle = '#E2FF00';
+      waveCtx.lineWidth = 2.5;
+      waveCtx.shadowColor = 'rgba(226, 255, 0, 0.45)';
+      waveCtx.shadowBlur = 8;
+      waveCtx.beginPath();
+
+      for (let x = 0; x <= width; x++) {
+        const t = (x / width) * Math.PI * 2 * cycles - wavePhase;
+        let yOffset = 0;
+
+        if (currentFreq < 20) {
+          // Pulso rítmico marcado
+          const pulse = Math.pow(Math.max(0, Math.sin(t)), 6);
+          yOffset = -pulse * (height * 0.36);
+        } else if (currentFreq > 20000) {
+          // Envolvente pulsada ultrasónica (ráfagas PRF)
+          const carrier = Math.sin(t * 2.4);
+          const envelope = 0.5 + 0.5 * Math.sin(t * 0.25);
+          yOffset = carrier * envelope * (height * 0.34);
+        } else {
+          // Onda sinusoidal mecánica / audible
+          yOffset = Math.sin(t) * (height * 0.34);
+        }
+
+        const y = midY + yOffset;
+        if (x === 0) waveCtx.moveTo(x, y);
+        else waveCtx.lineTo(x, y);
+      }
+
+      waveCtx.stroke();
+      waveCtx.shadowBlur = 0;
+
+      requestAnimationFrame(drawWave);
+    }
+
+    // =========================================================================
+    // 5. WEB AUDIO API FIABLE (DESBLOQUEO EXPLÍCITO, ENVOLVENTE SUAVE Y PULSOS)
+    // =========================================================================
+    async function ensureAudioContext() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) {
+        updateAudioUI('Navegador sin soporte Web Audio API', 'No soportado', false);
+        return null;
+      }
+
+      if (!audioCtx) {
+        audioCtx = new AudioContextClass();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.setValueAtTime(0.28, audioCtx.currentTime);
+        masterGain.connect(audioCtx.destination);
+      }
+
+      if (audioCtx.state === 'suspended') {
+        await audioCtx.resume();
+      }
+
+      return audioCtx;
+    }
+
+    function stopPulseLoop() {
+      if (pulseTimer) {
+        clearInterval(pulseTimer);
+        pulseTimer = null;
+      }
+    }
+
+    function stopContinuousTone() {
+      if (toneOsc && toneGain && audioCtx) {
+        try {
+          const now = audioCtx.currentTime;
+          toneGain.gain.cancelScheduledValues(now);
+          toneGain.gain.setTargetAtTime(0.0001, now, 0.02);
+          const oldOsc = toneOsc;
+          setTimeout(() => {
+            try { oldOsc.stop(); oldOsc.disconnect(); } catch (e) {}
+          }, 80);
+        } catch (e) {}
+      }
+      toneOsc = null;
+      toneGain = null;
+    }
+
+    function triggerPulseClick() {
+      if (!audioCtx || !masterGain || audioCtx.state !== 'running') return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(65, now + 0.045);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.55, now + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+
+      osc.connect(gain);
+      gain.connect(masterGain);
+
+      osc.start(now);
+      osc.stop(now + 0.06);
+    }
+
+    function updateAudioUI(detailText, tagText, showJumpButtons) {
+      const notice = document.getElementById('audioNotice');
+      const detailEl = document.getElementById('audioStateDetail');
+      const tagEl = document.getElementById('audioStatusTag');
+      const jumpBtn = document.getElementById('jumpAudibleBtn');
+      const refBtn = document.getElementById('playRefAudibleBtn');
+
+      if (notice) {
+        if (audioEnabled) notice.classList.remove('hidden');
+        else notice.classList.add('hidden');
+      }
+      if (detailEl) detailEl.textContent = detailText;
+      if (tagEl) tagEl.textContent = tagText;
+      if (jumpBtn) jumpBtn.classList.toggle('hidden', !showJumpButtons);
+      if (refBtn) refBtn.classList.toggle('hidden', !showJumpButtons);
+    }
+
+    async function playBriefTestTone(freq = 220) {
+      try {
+        const ctx = await ensureAudioContext();
+        if (!ctx) return;
+
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.32, now + 0.03);
+        gain.gain.setValueAtTime(0.32, now + 0.35);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+
+        osc.connect(gain);
+        gain.connect(masterGain);
+
+        osc.start(now);
+        osc.stop(now + 0.58);
+
+        const notice = document.getElementById('audioNotice');
+        if (notice) notice.classList.remove('hidden');
+        document.getElementById('audioStateDetail').textContent = `Tono de prueba emitido a ${freq} Hz (AudioContext: ${ctx.state})`;
+        document.getElementById('audioStatusTag').textContent = `${freq} Hz OK`;
+      } catch (err) {
+        console.error('Error al reproducir tono de prueba:', err);
+      }
+    }
+
+    async function updateAudioFrequency() {
+      if (!audioEnabled) return;
+      const ctx = await ensureAudioContext();
+      if (!ctx) return;
+
+      // Caso 1: Pulso rítmico (< 20 Hz) -> tren de clics rítmicos audibles
+      if (currentFreq < 20) {
+        if (activeAudioMode !== 'pulse') {
+          stopContinuousTone();
+          activeAudioMode = 'pulse';
+        }
+        stopPulseLoop();
+        const intervalMs = Math.max(50, Math.round(1000 / currentFreq));
+        triggerPulseClick();
+        pulseTimer = setInterval(triggerPulseClick, intervalMs);
+
+        updateAudioUI(
+          `Emitiendo pulsos rítmicos a ${formatFreq(currentFreq)} (cada ${intervalMs} ms)`,
+          'Pulso Rítmico ON',
+          false
+        );
+        return;
+      }
+
+      // Caso 2: Rango audible directo (20 Hz – 2500 Hz)
+      if (currentFreq <= 2500) {
+        stopPulseLoop();
+        const now = ctx.currentTime;
+        // Compensación suave de sonoridad en graves (< 80 Hz)
+        const targetGain = currentFreq < 80 ? 0.45 : 0.25;
+
+        if (activeAudioMode !== 'tone' || !toneOsc || !toneGain) {
+          stopContinuousTone();
+          toneOsc = ctx.createOscillator();
+          toneGain = ctx.createGain();
+          toneOsc.type = 'sine';
+          toneOsc.frequency.setValueAtTime(currentFreq, now);
+          toneGain.gain.setValueAtTime(0.0001, now);
+          toneGain.gain.linearRampToValueAtTime(targetGain, now + 0.05);
+
+          toneOsc.connect(toneGain);
+          toneGain.connect(masterGain);
+          toneOsc.start(now);
+          activeAudioMode = 'tone';
+        } else {
+          toneOsc.frequency.setTargetAtTime(currentFreq, now, 0.02);
+          toneGain.gain.setTargetAtTime(targetGain, now, 0.03);
+        }
+
+        updateAudioUI(
+          `Tono continuo activo a ${formatFreq(currentFreq)} (AudioContext: ${ctx.state})`,
+          'Tono Audible ON',
+          false
+        );
+        return;
+      }
+
+      // Caso 3: Frecuencia alta / Ultrasonido (> 2500 Hz)
+      stopPulseLoop();
+      stopContinuousTone();
+      activeAudioMode = 'silent-range';
+      updateAudioUI(
+        `Frecuencia en ${formatFreq(currentFreq)} (fuera del límite seguro/audible de altavoces).`,
+        'Silencio (>2,5 kHz)',
+        true
+      );
+    }
+
+    async function toggleAudio() {
+      const btn = document.getElementById('audioToggleBtn');
+      const dot = document.getElementById('audioDot');
+      const label = document.getElementById('audioBtnLabel');
+
+      audioEnabled = !audioEnabled;
+
+      if (audioEnabled) {
+        await ensureAudioContext();
+        btn.setAttribute('aria-pressed', 'true');
+        btn.classList.add('border-pvNeon', 'bg-pvNeonDim');
+        dot.classList.remove('bg-neutral-500');
+        dot.classList.add('bg-pvNeon', 'shadow-[0_0_8px_#E2FF00]');
+        label.textContent = 'Audio de prueba: ON';
+        await updateAudioFrequency();
+      } else {
+        stopPulseLoop();
+        stopContinuousTone();
+        activeAudioMode = 'off';
+        btn.setAttribute('aria-pressed', 'false');
+        btn.classList.remove('border-pvNeon', 'bg-pvNeonDim');
+        dot.classList.remove('bg-pvNeon', 'shadow-[0_0_8px_#E2FF00]');
+        dot.classList.add('bg-neutral-500');
+        label.textContent = 'Audio de prueba: OFF';
+        updateAudioUI('Desactivado', 'OFF', false);
+      }
+    }
+
+    // =========================================================================
+    // 6. INICIALIZACIÓN Y EVENTOS DE INTERFAZ
+    // =========================================================================
+    function initApp() {
+      renderPresets();
+      renderSpectrumAxisAndBars();
+      updateDetailPanel();
+
+      const slider = document.getElementById('logFreqSlider');
+      if (slider) {
+        slider.addEventListener('input', (e) => {
+          const freq = sliderToFreq(e.target.value);
+          setFrequency(freq);
+        });
+      }
+
+      // Botón de prueba rápida 220 Hz
+      const testToneBtn = document.getElementById('testToneBtn');
+      if (testToneBtn) {
+        testToneBtn.addEventListener('click', () => playBriefTestTone(220));
+      }
+
+      // Botón principal ON/OFF de audio
+      const audioToggleBtn = document.getElementById('audioToggleBtn');
+      if (audioToggleBtn) {
+        audioToggleBtn.addEventListener('click', toggleAudio);
+      }
+
+      // Botones auxiliares cuando la frecuencia supera 2500 Hz
+      const jumpAudibleBtn = document.getElementById('jumpAudibleBtn');
+      if (jumpAudibleBtn) {
+        jumpAudibleBtn.addEventListener('click', () => setFrequency(220));
+      }
+
+      const playRefAudibleBtn = document.getElementById('playRefAudibleBtn');
+      if (playRefAudibleBtn) {
+        playRefAudibleBtn.addEventListener('click', () => playBriefTestTone(220));
+      }
+
+      // Botón para centrar en la frecuencia óptima de la fila seleccionada
+      const jumpToOptimalBtn = document.getElementById('jumpToOptimalBtn');
+      if (jumpToOptimalBtn) {
+        jumpToOptimalBtn.addEventListener('click', () => {
+          const mech = MECHANISMS_DATA.find(m => m.id === selectedMechanismId);
+          if (mech) setFrequency(mech.optimalFreq);
+        });
+      }
+
+      // Filtros de categoría en la tabla
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          currentFilter = btn.dataset.filter || 'all';
+          document.querySelectorAll('.filter-btn').forEach(b => {
+            const active = b === btn;
+            b.classList.toggle('border-pvNeon', active);
+            b.classList.toggle('bg-pvNeon', active);
+            b.classList.toggle('text-pvDark', active);
+            b.classList.toggle('border-pvBorder', !active);
+            b.classList.toggle('bg-pvCard', !active);
+            b.classList.toggle('text-neutral-200', !active);
+          });
+          renderTable();
+        });
+      });
+
+      // Establecer estado inicial y arrancar canvas
+      setFrequency(100);
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+      requestAnimationFrame(drawWave);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
+  </script>
+</body>
+</html>

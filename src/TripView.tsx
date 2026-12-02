@@ -22,6 +22,9 @@ interface TripViewProps {
   onTelemetry?: (t: TripTelemetry) => void
   /** Play/pause of the journey, so the caller can stop or start the audio. */
   onPlayingChange?: (playing: boolean) => void
+  /** Mute has to stay one action away on every session screen (§8.2). */
+  muted?: boolean
+  onToggleMute?: () => void
   onClose: () => void
 }
 
@@ -32,6 +35,8 @@ export default function TripView({
   durationSec,
   onTelemetry,
   onPlayingChange,
+  muted = false,
+  onToggleMute,
   onClose,
 }: TripViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -147,9 +152,26 @@ export default function TripView({
             {tele?.band ?? bandForBeat(a.beatHz)} band, gap {tele?.gapPct ?? 0}%
           </span>
         </div>
-        <button ref={closeRef} type="button" className="trip__btn" onClick={onClose}>
-          Close
-        </button>
+        <div className="trip__actions">
+          {onToggleMute && (
+            <button
+              type="button"
+              className="trip__btn"
+              aria-pressed={muted}
+              onClick={onToggleMute}
+            >
+              {muted ? 'Unmute' : 'Mute'}
+            </button>
+          )}
+          <button
+            ref={closeRef}
+            type="button"
+            className="trip__btn"
+            onClick={onClose}
+          >
+            Close
+          </button>
+        </div>
       </header>
 
       <footer className="trip__bottom">

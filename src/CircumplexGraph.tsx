@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import { toneForPoint } from './tone'
 
 export type AffectPoint = {
   valence: number
@@ -113,6 +114,9 @@ export function CircumplexGraph({
   const pickedY = picked ? (1 - picked.arousal) * 50 : 50
   const voiceX = voice ? (voice.valence + 1) * 50 : 50
   const voiceY = voice ? (1 - voice.arousal) * 50 : 50
+
+  const pickedTone = picked ? toneForPoint(picked) : null
+  const voiceTone = voice ? toneForPoint(voice) : null
 
   const label = [
     picked
@@ -291,11 +295,17 @@ export function CircumplexGraph({
                 onClick={onApplyPicked}
               >
                 Use your pick
+                {pickedTone
+                  ? ` · ${pickedTone.carrierHz} Hz / ${pickedTone.beatHz} Hz`
+                  : ''}
               </button>
             )}
             {onApplyVoice && (
               <button type="button" disabled={!voice} onClick={onApplyVoice}>
                 Use voice
+                {voiceTone
+                  ? ` · ${voiceTone.carrierHz} Hz / ${voiceTone.beatHz} Hz`
+                  : ''}
               </button>
             )}
           </div>

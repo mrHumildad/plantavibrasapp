@@ -303,20 +303,16 @@ export function analyzeVoice(
   const amplitudeVariation =
     deltaCount > 0 && meanRms > 0 ? amplitudeDelta / deltaCount / meanRms : 0
 
-  // Fixed reference ranges: higher/ louder/ less steady voice reads as higher
-  // arousal; cleaner harmonic structure reads as more positive valence.
-  const pitchNorm = clamp((f0Median - 140) / 100, -1, 1)
-  const levelNorm = clamp((levelDb + 35) / 25, -1, 1)
-  const pitchVariationNorm = clamp01(pitchVariation / 0.08)
-  const amplitudeVariationNorm = clamp01(amplitudeVariation / 0.35)
-  const instability = (pitchVariationNorm + amplitudeVariationNorm) / 2
-  const hnrNorm = clamp((hnrDb - 5) / 15, -1, 1)
-
-  const valence = round(clamp(0.7 * hnrNorm - 0.3 * instability, -1, 1), 2)
-  const arousal = round(
-    clamp(0.5 * pitchNorm + 0.3 * levelNorm + 0.2 * instability, -1, 1),
-    2,
-  )
+  const features: VoiceFeatures = {
+    durationSeconds: round(durationSeconds, 2),
+    medianF0Hz: round(f0Median, 1),
+    voicedRatio: round(voicedRatio, 2),
+    hnrDb: round(hnrDb, 1),
+    pitchVariation: round(pitchVariation, 3),
+    amplitudeVariation: round(amplitudeVariation, 3),
+    levelDb: round(levelDb, 1),
+  }
+  const coordinates = mapFeaturesToCoordinates(features)
 
   const hnrScore = clamp01((hnrDb - 3) / 15)
   const signalScore = clamp01((levelDb + 45) / 30)
@@ -329,15 +325,85 @@ export function analyzeVoice(
   return {
     usable,
     confidence,
-    coordinates: { valence, arousal },
-    features: {
-      durationSeconds: round(durationSeconds, 2),
-      medianF0Hz: round(f0Median, 1),
-      voicedRatio: round(voicedRatio, 2),
-      hnrDb: round(hnrDb, 1),
-      pitchVariation: round(pitchVariation, 3),
-      amplitudeVariation: round(amplitudeVariation, 3),
-      levelDb: round(levelDb, 1),
-    },
+    coordinates,
+    features,
+  }
+}
+
+/**
+ * Fixed-range fallback mapping. Like the header says, this is a heuristic, not
+ * a measurement: higher/ louder/ less steady voice reads as higher arousal and
+ * cleaner harmonic structure reads as more positive valence. Once the §3.2
+ * baseline is ready, the app uses zCoordinates() instead of this.
+ */
+export function mapFeaturesToCoordinates(
+  features: VoiceFeatures,
+): VoiceCoordinates {
+  const pitchNorm = clamp((features.medianF0Hz - 140) / 100, -1, 1)
+  const levelNorm = clamp((features.levelDb + 35) / 25, -1, 1)
+  const pitchVariationNorm = clamp01(features.pitchVariation / 0.08)
+  const amplitudeVariationNorm = clamp01(features.amplitudeVariation / 0.35)
+  const instability = (pitchVariationNorm + amplitudeVariationNorm) / 2
+  const hnrNorm = clamp((features.hnrDb - 5) / 15, -1, 1)
+
+  const valence = round(clamp(0.7 * hnrNorm - 0.3 * instability, -1, 1), 2)
+  const arousal = round(
+    clamp(0.5 * pitchNorm + 0.3 * levelNorm + 0.2 * instability, -1, 1),
+    2,
+  )
+  return { valence, arousal }
+}
+
+/** §2.2: three trials, median across the trials that produced a usable take. */
+export const TRIAL_COUNT = 3
+
+/**
+ * Median aggregation across trials. Two usable takes are the minimum: one good
+ * trial and two failed ones is not a median, it is a single take.
+ */
+export function aggregateTrials(
+  analyses: VoiceAnalysis[],
+): VoiceAnalysis | null {
+  const usable = analyses.filter((analysis) => analysis.usable)
+  if (usable.length < 2) {
+    return null
+  }
+
+  const features: VoiceFeatures = {
+    durationSeconds: round(
+      median(usable.map((analysis) => analysis.features.durationSeconds)),
+      2,
+    ),
+    medianF0Hz: round(
+      median(usable.map((analysis) => analysis.features.medianF0Hz)),
+      1,
+    ),
+    voicedRatio: round(
+      median(usable.map((analysis) => analysis.features.voicedRatio)),
+      2,
+    ),
+    hnrDb: round(median(usable.map((analysis) => analysis.features.hnrDb)), 1),
+    pitchVariation: round(
+      median(usable.map((analysis) => analysis.features.pitchVariation)),
+      3,
+    ),
+    amplitudeVariation: round(
+      median(usable.map((analysis) => analysis.features.amplitudeVariation)),
+      3,
+    ),
+    levelDb: round(
+      median(usable.map((analysis) => analysis.features.levelDb)),
+      1,
+    ),
+  }
+
+  return {
+    usable: true,
+    confidence: round(
+      median(usable.map((analysis) => analysis.confidence)),
+      2,
+    ),
+    coordinates: mapFeaturesToCoordinates(features),
+    features,
   }
 }

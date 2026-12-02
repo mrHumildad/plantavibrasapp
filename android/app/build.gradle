@@ -1,4 +1,18 @@
+import groovy.json.JsonSlurper
+
 apply plugin: 'com.android.application'
+
+// Single source of truth for the app version: the root package.json.
+// versionName mirrors the semver string; versionCode is derived from it
+// (major * 10000 + minor * 100 + patch), so bumping the package version
+// automatically bumps the Android build number.
+def packageJson = new JsonSlurper().parse(rootProject.file('../package.json'))
+def appVersionName = packageJson.version as String
+def codeParts = appVersionName.tokenize('.')
+        .collect { it.replaceAll(/[^0-9].*$/, '') }
+        .collect { it ? it.toInteger() : 0 }
+codeParts = (codeParts + [0, 0, 0]).take(3)
+def appVersionCode = codeParts[0] * 10000 + codeParts[1] * 100 + codeParts[2]
 
 android {
     namespace = "com.plantavibras.app"
@@ -7,8 +21,8 @@ android {
         applicationId "com.plantavibras.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

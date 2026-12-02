@@ -1,21 +1,43 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import './App.css'
 import { CircumplexGraph, type AffectPoint } from './CircumplexGraph'
-import { MicPanel } from './MicPanel'
+import { HearingScreen } from './HearingScreen'
+import { MicPanel, type AnalyzedMeta } from './MicPanel'
 import {
   BEAT_MAX_HZ,
   BEAT_MIN_HZ,
   CARRIER_MAX_HZ,
   CARRIER_MIN_HZ,
+  UNVERIFIED_GAIN_CAP_DB,
+  USER_GAIN_MAX_DB,
+  USER_GAIN_MIN_DB,
   type PlaybackMode,
 } from './audio/engine'
 import { useAudioEngine } from './audio/useAudioEngine'
 import { toneForPoint } from './tone'
+import { addBaselineSession, zCoordinates } from './audio/baseline'
+import type { VoiceAnalysis } from './audio/voiceAnalysis'
+import {
+  appendSession,
+  defaultStore,
+  loadBaseline,
+  loadSafety,
+  makeSession,
+  saveBaseline,
+  saveSafety,
+  type KeyValueStore,
+  type SafetyState,
+} from './audio/persistence'
+import {
+  SELECTABLE_SESSION_MINUTES,
+  SESSION_FADE_SECONDS,
+} from './session/sessionClock'
 
 const TripView = lazy(() => import('./TripView'))
 
 type TripDirection = 'pick-voice' | 'voice-pick'
+type ToneSource = 'pick' | 'voice' | 'trip' | null
 
 function formatTripDuration(seconds: number) {
   if (seconds < 60) {
@@ -26,7 +48,16 @@ function formatTripDuration(seconds: number) {
   return `${minutes}:${String(rest).padStart(2, '0')}`
 }
 
+function formatClock(seconds: number) {
+  const total = Math.max(0, Math.floor(seconds))
+  const minutes = Math.floor(total / 60)
+  return `${minutes}:${String(total % 60).padStart(2, '0')}`
+}
+
 function App() {
+  const store: KeyValueStore | null = useMemo(() => defaultStore(), [])
+
+  const [safety, setSafety] = useState<SafetyState>(() => loadSafety(store))
   const {
     isPlaying,
     error,
@@ -40,22 +71,45 @@ function App() {
     setCarrierHz,
     setBeatHz,
     setTone,
+    userGainDb,
+    muted,
+    session,
+    sessionMinutes,
+    setUserGain,
+    toggleMute,
+    setSessionMinutes,
+    newSession,
+    endSession,
   } = useAudioEngine()
   const [pickedPoint, setPickedPoint] = useState<AffectPoint | null>(null)
   const [voicePoint, setVoicePoint] = useState<AffectPoint | null>(null)
   const [tripDurationSeconds, setTripDurationSeconds] = useState(30)
+  const [toneSource, setToneSource] = useState<ToneSource>(null)
+  const [baselineStatus, setBaselineStatus] = useState<string | null>(null)
 
   const ready = headphoneCheck === 'passed' || headphoneCheck === 'monaural'
   const mode: PlaybackMode = headphoneCheck === 'passed' ? 'binaural' : 'monaural'
   const modeName = mode === 'binaural' ? 'Binaural beat' : 'Monaural beat'
+  const gainCapDb = safety.hearingAcknowledged
+    ? USER_GAIN_MAX_DB
+    : UNVERIFIED_GAIN_CAP_DB
 
-  function applyTone(point: AffectPoint | null) {
+  // Apply the stored level once the engine exists.
+  useEffect(() => {
+    setUserGain(safety.gainDb)
+    // The stored level is applied once on mount; later changes go through the
+    // slider handler so they also persist.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  function applyTone(point: AffectPoint | null, source: ToneSource) {
     if (!point) {
       return
     }
     const tone = toneForPoint(point)
     setCarrierHz(tone.carrierHz)
     setBeatHz(tone.beatHz)
+    setToneSource(source)
   }
 
   const [tripDirection, setTripDirection] = useState<TripDirection | null>(null)
@@ -79,6 +133,69 @@ function App() {
 
   function handleTripPlaying(playing: boolean) {
     void (playing ? start() : stop())
+  }
+
+  function handleAnalyzed(analysis: VoiceAnalysis, meta: AnalyzedMeta) {
+    // The dev simulator has no microphone signature: show its coordinate but
+    // never write it into the person's baseline.
+    if (meta.fingerprint === null) {
+      setVoicePoint(analysis.coordinates)
+      setBaselineStatus('Dev simulation — nothing stored in your baseline.')
+      return
+    }
+
+    const previous = loadBaseline(store, meta.fingerprint)
+    const result = zCoordinates(analysis.features, previous)
+    const degraded = meta.processingActive || analysis.confidence < 0.5
+
+    const excluded = degraded
+      ? ' This take is kept out of your baseline.'
+      : ''
+
+    if (result.status === 'ok') {
+      setVoicePoint(result.coordinates)
+      setBaselineStatus(
+        `Compared with your own recent sessions (${previous.sessions.length} stored).${excluded}`,
+      )
+    } else {
+      setVoicePoint(null)
+      const stored = Math.min(
+        previous.sessions.length + (degraded ? 0 : 1),
+        result.required,
+      )
+      setBaselineStatus(
+        (stored >= result.required
+          ? 'Baseline complete. Your next session will be compared with it.'
+          : `Building your baseline: ${stored} of ${result.required} sessions stored. No score yet.`) +
+          excluded,
+      )
+    }
+
+    if (!degraded) {
+      saveBaseline(store, addBaselineSession(previous, analysis.features))
+    }
+
+    appendSession(
+      store,
+      makeSession({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        createdAt: Date.now(),
+        fingerprint: meta.fingerprint,
+        source: 'voice',
+        features: analysis.features,
+        coordinates:
+          result.status === 'ok' ? result.coordinates : analysis.coordinates,
+        confidence: analysis.confidence,
+        degraded,
+      }),
+    )
+  }
+
+  function handleGainChange(db: number) {
+    setUserGain(db)
+    const next = { ...safety, gainDb: db }
+    setSafety(next)
+    saveSafety(store, next)
   }
 
   return (
@@ -108,26 +225,125 @@ function App() {
         <div className="brand-text">
           <p className="brand-kicker">Adaptive vibrational audio</p>
           <h1>Plantavibras</h1>
+          <p className="brand-version">v{__APP_VERSION__}</p>
         </div>
       </header>
+
+      {!safety.hearingAcknowledged && (
+        <HearingScreen
+          initialGainDb={safety.gainDb}
+          maxGainDb={gainCapDb}
+          onAccept={(gainDb) => {
+            const next: SafetyState = {
+              hearingAcknowledged: true,
+              gainDb,
+              acknowledgedAt: Date.now(),
+            }
+            setSafety(next)
+            saveSafety(store, next)
+            setUserGain(gainDb)
+          }}
+        />
+      )}
+
+      <section className="tone-panel session-panel">
+        <h2>Session</h2>
+        <div className="session-bar">
+          <span className="session-bar__clock">
+            {formatClock(session.elapsedSeconds)} /{' '}
+            {formatClock(session.endSeconds)}
+          </span>
+          <label className="session-length">
+            <span className="hint">Length</span>
+            <select
+              value={sessionMinutes}
+              disabled={session.state === 'fading' || session.state === 'ended'}
+              onChange={(event) => {
+                const minutes = Number(event.target.value)
+                setSessionMinutes(minutes)
+                if (session.state !== 'idle') {
+                  newSession(minutes)
+                }
+              }}
+            >
+              {SELECTABLE_SESSION_MINUTES.map((minutes) => (
+                <option key={minutes} value={minutes}>
+                  {minutes} min
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className="secondary"
+            disabled={session.state === 'idle' || session.state === 'ended'}
+            onClick={endSession}
+          >
+            End session
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={session.state === 'running'}
+            onClick={() => newSession()}
+          >
+            New session
+          </button>
+        </div>
+
+        {session.softPromptDue && (
+          <p className="session-banner">
+            You have been listening for 40 minutes. A session stops at 60
+            minutes; it may be a good moment to take a break.
+          </p>
+        )}
+
+        {session.state === 'ended' && (
+          <p className="session-banner warn">
+            This session has ended and will not resume on its own. Start a new
+            session when you are ready.
+          </p>
+        )}
+
+        {session.state === 'fading' && (
+          <p className="session-banner">
+            Fading out over the last {SESSION_FADE_SECONDS} seconds.
+          </p>
+        )}
+
+        <p className="hint">
+          Default 20 minutes, a 20-second fade at the end, and a hard stop at 60
+          minutes.
+        </p>
+      </section>
 
       <CircumplexGraph
         picked={pickedPoint}
         voice={voicePoint}
         onPick={(point) => setPickedPoint(point)}
-        onApplyPicked={() => applyTone(pickedPoint)}
-        onApplyVoice={() => applyTone(voicePoint)}
+        onApplyPicked={() => applyTone(pickedPoint, 'pick')}
+        onApplyVoice={() => applyTone(voicePoint, 'voice')}
       />
 
       <MicPanel
         beforeCapture={stop}
-        onAnalyzed={(analysis) => {
-          setVoicePoint(analysis.usable ? analysis.coordinates : null)
-        }}
+        onAnalyzed={handleAnalyzed}
+        baselineStatus={baselineStatus}
       />
 
       <section className="tone-panel">
         <h2>{ready ? modeName : 'Headphone check'}</h2>
+
+        {toneSource && (
+          <p className="badge source-badge">
+            Tone from:{' '}
+            {toneSource === 'pick'
+              ? 'your pick'
+              : toneSource === 'voice'
+                ? 'the voice estimate'
+                : 'the trip'}
+          </p>
+        )}
 
         {headphoneCheck === 'idle' && (
           <>
@@ -218,7 +434,10 @@ function App() {
             max={CARRIER_MAX_HZ}
             step={1}
             value={carrierHz}
-            onChange={(event) => setCarrierHz(Number(event.target.value))}
+            onChange={(event) => {
+              setCarrierHz(Number(event.target.value))
+              setToneSource(null)
+            }}
           />
         </label>
 
@@ -233,7 +452,25 @@ function App() {
             max={BEAT_MAX_HZ}
             step={0.5}
             value={beatHz}
-            onChange={(event) => setBeatHz(Number(event.target.value))}
+            onChange={(event) => {
+              setBeatHz(Number(event.target.value))
+              setToneSource(null)
+            }}
+          />
+        </label>
+
+        <label className="control">
+          <span>
+            Listening level
+            <strong>{userGainDb} dB</strong>
+          </span>
+          <input
+            type="range"
+            min={USER_GAIN_MIN_DB}
+            max={gainCapDb}
+            step={1}
+            value={Math.min(userGainDb, gainCapDb)}
+            onChange={(event) => handleGainChange(Number(event.target.value))}
           />
         </label>
 
@@ -248,15 +485,25 @@ function App() {
           </p>
         )}
 
-        <button
-          type="button"
-          disabled={!ready}
-          onClick={() => {
-            void (isPlaying ? stop() : start())
-          }}
-        >
-          {isPlaying ? 'Stop' : ready ? `Start ${mode}` : 'Start'}
-        </button>
+        <div className="actions">
+          <button
+            type="button"
+            disabled={!ready}
+            onClick={() => {
+              void (isPlaying ? stop() : start())
+            }}
+          >
+            {isPlaying ? 'Stop' : ready ? `Start ${mode}` : 'Start'}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            aria-pressed={muted}
+            onClick={toggleMute}
+          >
+            {muted ? 'Unmute' : 'Mute'}
+          </button>
+        </div>
 
         <p className="status" role="status">
           {error ??
@@ -318,8 +565,13 @@ function App() {
               voice={voicePoint}
               initialReversed={tripDirection === 'voice-pick'}
               durationSec={tripDurationSeconds}
+              muted={muted}
+              onToggleMute={toggleMute}
               onClose={closeTrip}
-              onTelemetry={(t) => setTone(t.carrierHz, t.beatHz)}
+              onTelemetry={(t) => {
+                setTone(t.carrierHz, t.beatHz)
+                setToneSource('trip')
+              }}
               onPlayingChange={handleTripPlaying}
             />
           </Suspense>,

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Plantavibras · World trip</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Space+Grotesk:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#05080f;--ink:#e6edf7;--mute:#8a99b2;--cyan:#35e0d0;--amber:#ffb454;--line:#ffffff1f;box-sizing:border-box}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.fx{position:fixed;inset:0;pointer-events:none}
+.vig{background:radial-gradient(ellipse at center,transparent 55%,rgba(2,4,9,.85) 100%)}
+.hud{position:fixed;left:0;right:0;padding:0 16px;pointer-events:none;font-family:'Space Grotesk',system-ui,sans-serif}
+.top{top:0;padding-top:calc(env(safe-area-inset-top,0px) + 16px);display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+h1{margin:0;font-size:clamp(16px,3vw,22px);font-weight:600;letter-spacing:.18em}
+.sub{font-size:12px;color:var(--mute);margin-top:4px;max-width:30ch;line-height:1.4}
+.read{text-align:right;font-size:12px;color:var(--mute);line-height:1.6}
+.read b{font-size:22px;font-weight:500;display:inline-block;min-width:3.4ch;color:var(--ink)}
+.read .c b{color:var(--cyan)} .read .a b{color:var(--amber)}
+.bot{bottom:0;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 14px)}
+.panel{pointer-events:auto;max-width:760px;margin:0 auto;background:#0a111dd9;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:16px;padding:12px 14px;max-height:62vh;overflow:auto}
+.bar{display:flex;gap:10px;align-items:center}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+select{width:100%;font:500 13px Inter,system-ui,sans-serif;color:var(--ink);background:#0d1626;border:1px solid var(--line);border-radius:10px;padding:8px}
+select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.pick label{font-size:11px;color:var(--mute);display:grid;gap:4px}
+input[type=range]{flex:1;accent-color:var(--cyan);min-width:0}
+button{font:500 13px Inter,system-ui,sans-serif;color:var(--ink);background:transparent;border:1px solid var(--line);padding:8px 12px;border-radius:10px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--cyan);color:var(--cyan)}
+details{margin-top:8px}
+summary{font-size:12px;color:var(--mute);cursor:pointer}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:6px 20px;margin-top:10px}
+@media(max-width:560px){.cols{grid-template-columns:1fr}}
+.cols h3{margin:0 0 6px;font:500 13px Inter,sans-serif}
+.cols h3 span{color:var(--mute);font-weight:400}
+.fr{display:grid;grid-template-columns:104px 1fr 14px;gap:8px;font-size:11px;color:var(--mute);align-items:center;margin:4px 0}
+.fr i{height:5px;background:#ffffff14;border-radius:3px;overflow:hidden;display:block}
+.fr u{display:block;height:100%;background:var(--cyan)}
+.fr.t u{background:var(--amber)}
+.fr em{font-style:normal;text-align:center}
+.note{font-size:11px;color:var(--mute);line-height:1.5;margin:10px 0 0}
+.hint{text-align:center;font-size:11px;color:var(--mute);margin-bottom:8px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="fx vig"></div>
+
+<div class="hud top">
+  <div><h1>PLANTAVIBRAS</h1><div class="sub">World trip: travel from one place’s vibration to another’s</div></div>
+  <div class="read">
+    <div class="c">Carrier <b id="rC">—</b> Hz</div>
+    <div class="a">Beat <b id="rB">—</b> Hz</div>
+    <div id="rBd">—</div>
+    <div id="rLoc">—</div>
+  </div>
+</div>
+
+<div class="hud bot">
+  <div class="hint">Drag to look around</div>
+  <div class="panel">
+    <div class="pick">
+      <label>From<select id="selA"></select></label>
+      <label>To<select id="selB"></select></label>
+    </div>
+    <div class="bar">
+      <button id="bPlay">Pause</button>
+      <input id="prog" type="range" min="0" max="1000" value="0" aria-label="Trip progress">
+      <button id="bSwap">Reverse</button>
+    </div>
+    <details>
+      <summary>Why these places feel this way</summary>
+      <div class="cols"><div id="colA"></div><div id="colB"></div></div>
+      <p class="note">Cyan bars are slow character (biome, terrain, human tempo). Amber bars are today’s conditions. Sun position is computed from your clock; every other value is a hand-set sample, not live data. Visual prototype: no audio is produced.</p>
+    </details>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+var C=THREE,$=function(i){return document.getElementById(i)},RAD=Math.PI/180;
+var NOW=new Date();
+// name, lat, lon, green, air, bio, human, rough, dark sky, wind, quake, geomagnetic
+var PL=[
+['Barcelona',41.39,2.17,.35,.55,.4,.85,.3,.2,.35,.1,.1],
+['Reykjavík',64.15,-21.9,.15,.9,.25,.5,.6,.55,.8,.5,.7],
+['Amazon, Manaus',-3.12,-60.02,1,.7,1,.4,.1,.5,.2,.05,.05],
+['Tokyo',35.68,139.69,.4,.4,.45,1,.5,.05,.4,.7,.15],
+['Sahara, Tamanrasset',22.79,5.52,.02,.8,.05,.05,.5,.95,.6,.05,.1],
+['Kathmandu',27.7,85.3,.5,.3,.6,.8,.9,.3,.3,.5,.1],
+['Serengeti',-2.33,34.83,.6,.85,.9,.05,.3,.9,.4,.2,.05],
+['Sydney',-33.87,151.21,.5,.7,.6,.8,.3,.2,.5,.2,.1],
+['New York',40.71,-74.0,.3,.45,.3,1,.2,.05,.45,.1,.2],
+['Tromsø',69.65,18.96,.3,.9,.4,.3,.7,.6,.6,.1,.9],
+['Mauna Kea',19.82,-155.47,.1,.95,.3,.05,.8,1,.6,.7,.3],
+['Kyoto bamboo grove',35.01,135.77,.85,.6,.7,.5,.4,.3,.15,.5,.1],
+['Cairo',30.04,31.24,.1,.2,.15,1,.15,.05,.4,.2,.1],
+['Atacama desert',-23.86,-69.13,.01,.9,.05,.05,.6,.98,.3,.8,.1],
+['Mumbai',19.08,72.88,.2,.2,.2,1,.15,.05,.4,.1,.05],
+['McMurdo, Antarctica',-77.85,166.67,0,.98,.1,.05,.5,.95,.95,.2,.6]
+].map(function(r){return {n:r[0],lat:r[1],lon:r[2],green:r[3],air:r[4],bio:r[5],human:r[6],rough:r[7],dark:r[8],wind:r[9],quake:r[10],kp:r[11]}});
+// key, label, channel, weight, c=character / t=today
+var F=[['green','Greenness','v',.25,'c'],['air','Clean air','v',.2,'c'],['bio','Birdsong and life','v',.25,'c'],['sun','Daylight','v',.3,'t'],
+['human','Human tempo','a',.3,'c'],['rough','Terrain','a',.15,'c'],['wind','Wind','a',.25,'t'],['quake','Quakes','a',.15,'t'],['kp','Geomagnetic','a',.15,'t']];
+
+function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
+function mix(a,b,t){return a+(b-a)*t}
+function sunX(lat,lon){var d=NOW,doy=(d.getTime()-Date.UTC(d.getUTCFullYear(),0,0))/864e5;
+  var dec=23.44*Math.sin(2*Math.PI*(doy-81)/365)*RAD,h=(d.getUTCHours()+d.getUTCMinutes()/60+lon/15-12)*15*RAD;
+  var s=Math.sin(lat*RAD)*Math.sin(dec)+Math.cos(lat*RAD)*Math.cos(dec)*Math.cos(h);
+  return clamp((Math.asin(s)/RAD+10)/50,0,1)}
+function vib(P){var x={sun:sunX(P.lat,P.lon)},sv=0,wv=0,sa=0,wa=0;
+  F.forEach(function(f){var val=f[0]==='sun'?x.sun:P[f[0]];x[f[0]]=val;
+    if(f[2]==='v'){sv+=f[3]*val;wv+=f[3]}else{sa+=f[3]*val;wa+=f[3]}});
+  return {v:2*sv/wv-1,a:2*sa/wa-1,x:x}}
+function tone(p){return {car:Math.round(80+((p.v+1)/2)*420),bt:Math.round((1+((p.a+1)/2)*29)*2)/2}}
+function band(b){return b<4?'Delta':b<8?'Theta':b<13?'Alpha':b<30?'Beta':'Gamma'}
+function quad(p){return p.v>=0?(p.a>=0?'Excited':'Calm'):(p.a>=0?'Tense':'Fatigued')}
+function xyz(lat,lon){return [Math.cos(lat*RAD)*Math.cos(lon*RAD),Math.cos(lat*RAD)*Math.sin(lon*RAD),Math.sin(lat*RAD)]}
+function gc(A,B,t,om){if(om<1e-6)return {lat:A.lat,lon:A.lon};var s=Math.sin(om),a=Math.sin((1-t)*om)/s,b=Math.sin(t*om)/s,p=xyz(A.lat,A.lon),q=xyz(B.lat,B.lon);
+  var x=a*p[0]+b*q[0],y=a*p[1]+b*q[1],z=a*p[2]+b*q[2];return {lat:Math.asin(clamp(z,-1,1))/RAD,lon:Math.atan2(y,x)/RAD}}
+
+// ---- state
+var K=12,N=300,RN=70,PN=1500,L=150;
+var S={A:0,B:1,p:0,dir:1,play:true,dur:40,yaw:0,pitch:0,look:1};
+var VA,VB,WV=[],WA=[],WLat=[],WLon=[],WS=[],KM=0;
+var cyan=new C.Color(0x35e0d0),amber=new C.Color(0xffb454);
+
+var R=new C.WebGLRenderer({canvas:$('c'),antialias:true});
+R.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+var scene=new C.Scene();scene.background=new C.Color(0x05080f);scene.fog=new C.FogExp2(0x05080f,0.011);
+var cam=new C.PerspectiveCamera(72,1,0.1,700);
+function size(){R.setSize(window.innerWidth,window.innerHeight,false);cam.aspect=window.innerWidth/window.innerHeight;cam.updateProjectionMatrix()}
+size();window.addEventListener('resize',size);
+
+var grid=new C.GridHelper(420,70,0x35e0d0,0x16324a);grid.position.set(0,-13,-L/2);grid.material.transparent=true;grid.material.opacity=0.28;scene.add(grid);
+var sp=new Float32Array(900*3);
+for(var i=0;i<900;i++){var r=220+Math.random()*260,th=Math.random()*6.283,ph=Math.acos(2*Math.random()-1);
+  sp[i*3]=r*Math.sin(ph)*Math.cos(th);sp[i*3+1]=r*Math.cos(ph)*0.6;sp[i*3+2]=-L/2+r*Math.sin(ph)*Math.sin(th)}
+var sg=new C.BufferGeometry();sg.setAttribute('position',new C.BufferAttribute(sp,3));
+var starMat=new C.PointsMaterial({size:1.4,color:0x9fb4d6,fog:false,transparent:true,opacity:0.7});scene.add(new C.Points(sg,starMat));
+
+// aurora ribbons ride with the camera
+var aur=new C.Group(),aL=[],AN=60;scene.add(aur);
+for(var k=0;k<3;k++){var g=new C.BufferGeometry();g.setAttribute('position',new C.BufferAttribute(new Float32Array(AN*3),3));
+  var ln=new C.Line(g,new C.LineBasicMaterial({color:k==1?0x7affc0:0x57ffa0,transparent:true,opacity:0,blending:C.AdditiveBlending,fog:false}));aur.add(ln);aL.push(ln)}
+
+var SP=[],ST=[],SN=[],SB=[],up=new C.Vector3(0,1,0);
+for(var k2=0;k2<=N;k2++){SP.push(new C.Vector3());ST.push(new C.Vector3());SN.push(new C.Vector3());SB.push(new C.Vector3())}
+var rings=[],rg=new C.TorusGeometry(1,0.018,6,6);
+for(var j=0;j<RN;j++){var m=new C.Mesh(rg,new C.MeshBasicMaterial({transparent:true,blending:C.AdditiveBlending,depthWrite:false}));scene.add(m);rings.push(m)}
+var lg=new C.BufferGeometry();lg.setAttribute('position',new C.BufferAttribute(new Float32Array((N+1)*3),3));lg.setAttribute('color',new C.BufferAttribute(new Float32Array((N+1)*3),3));
+scene.add(new C.Line(lg,new C.LineBasicMaterial({vertexColors:true,transparent:true,opacity:0.95,blending:C.AdditiveBlending})));
+var pPos=new Float32Array(PN*3),pCol=new Float32Array(PN*3),pT=[],pAng=[],pRad=[];
+for(var q=0;q<PN;q++){pT.push(Math.random());pAng.push(Math.random()*6.283);pRad.push(0.25+Math.random()*0.75)}
+var pg=new C.BufferGeometry();pg.setAttribute('position',new C.BufferAttribute(pPos,3));pg.setAttribute('color',new C.BufferAttribute(pCol,3));
+scene.add(new C.Points(pg,new C.PointsMaterial({size:0.32,vertexColors:true,transparent:true,opacity:0.9,blending:C.AdditiveBlending,depthWrite:false})));
+
+function beacon(col){
+  var g=new C.Group();
+  var ico=new C.Mesh(new C.IcosahedronGeometry(2.2,1),new C.MeshBasicMaterial({color:col,wireframe:true,transparent:true,opacity:0.8,blending:C.AdditiveBlending}));
+  var core=new C.Mesh(new C.SphereGeometry(0.9,16,16),new C.MeshBasicMaterial({color:col,transparent:true,opacity:0.9,blending:C.AdditiveBlending}));
+  var beam=new C.Mesh(new C.CylinderGeometry(0.06,0.06,70,6,1,true),new C.MeshBasicMaterial({color:col,transparent:true,opacity:0.35,blending:C.AdditiveBlending,depthWrite:false}));
+  var cv=document.createElement('canvas');cv.width=512;cv.height=128;
+  var tex=new C.CanvasTexture(cv);
+  var spr=new C.Sprite(new C.SpriteMaterial({map:tex,transparent:true,depthTest:false,fog:false}));spr.scale.set(11,2.75,1);spr.position.y=4.6;
+  g.add(ico,core,beam,spr);g.userData={ico:ico,core:core,cv:cv,tex:tex,col:'#'+new C.Color(col).getHexString()};scene.add(g);return g}
+var bA=beacon(0x35e0d0),bB=beacon(0xffb454);
+function label(b,t1,t2){var d=b.userData,x=d.cv.getContext('2d');x.clearRect(0,0,512,128);x.textAlign='center';
+  x.fillStyle=d.col;x.font='600 40px "Space Grotesk",sans-serif';x.fillText(t1,256,56,500);
+  x.fillStyle='#e6edf7';x.font='400 28px Inter,sans-serif';x.fillText(t2,256,100,500);d.tex.needsUpdate=true}
+
+// ---- build a trip between two places
+function rowsHTML(V,P){return '<h3>'+P.n+' <span>'+quad(V)+' · '+tone(V).car+' / '+tone(V).bt+' Hz</span></h3>'+F.map(function(f){
+  return '<div class="fr '+f[4]+'"><span>'+f[1]+'</span><i><u style="width:'+Math.round(V.x[f[0]]*100)+'%"></u></i><em>'+(f[2]==='v'?'V':'A')+'</em></div>'}).join('')}
+function build(){
+  var PA=PL[S.A],PB=PL[S.B];VA=vib(PA);VB=vib(PB);
+  var pa=xyz(PA.lat,PA.lon),pb=xyz(PB.lat,PB.lon),om=Math.acos(clamp(pa[0]*pb[0]+pa[1]*pb[1]+pa[2]*pb[2],-1,1));
+  KM=om*6371;
+  var cp=[];
+  for(var i=0;i<=K;i++){var t=i/K,g=gc(PA,PB,t,om),sx=sunX(g.lat,g.lon),ds=sx-mix(VA.x.sun,VB.x.sun,t);
+    WLat[i]=g.lat;WLon[i]=g.lon;WS[i]=sx;
+    WV[i]=clamp(mix(VA.v,VB.v,t)+0.6*ds,-1,1);WA[i]=clamp(mix(VA.a,VB.a,t)+0.3*ds,-1,1);
+    cp.push(new C.Vector3(WV[i]*14,WA[i]*8,-L*t))}
+  var cu=new C.CatmullRomCurve3(cp);
+  var lp=lg.attributes.position.array,lc=lg.attributes.color.array,tc=new C.Color();
+  for(var s=0;s<=N;s++){
+    SP[s].copy(cu.getPointAt(s/N));ST[s].copy(cu.getTangentAt(s/N)).normalize();
+    SN[s].crossVectors(ST[s],up).normalize();SB[s].crossVectors(SN[s],ST[s]);
+    lp[s*3]=SP[s].x;lp[s*3+1]=SP[s].y;lp[s*3+2]=SP[s].z;
+    tc.copy(cyan).lerp(amber,s/N);lc[s*3]=tc.r;lc[s*3+1]=tc.g;lc[s*3+2]=tc.b}
+  lg.attributes.position.needsUpdate=lg.attributes.color.needsUpdate=true;
+  for(var j2=0;j2<RN;j2++){var tt=0.01+j2/(RN-1)*0.98,r2=rings[j2],ii=Math.round(tt*N);
+    r2.position.copy(SP[ii]);r2.lookAt(SP[ii].clone().add(ST[ii]));r2.userData.t=tt;r2.material.color.copy(cyan).lerp(amber,tt)}
+  bA.position.copy(SP[0]);bB.position.copy(SP[N]);
+  var tA=tone(VA),tB=tone(VB);
+  label(bA,PA.n,tA.car+' Hz · '+tA.bt+' Hz');label(bB,PB.n,tB.car+' Hz · '+tB.bt+' Hz');
+  $('colA').innerHTML=rowsHTML(VA,PA);$('colB').innerHTML=rowsHTML(VB,PB);
+}
+function wI(arr,u){var x=clamp(u,0,1)*K,i=Math.min(Math.floor(x),K-1);return mix(arr[i],arr[i+1],x-i)}
+function at(arr,u,o){u=Math.min(Math.max(u,0),0.9999);var x=u*N,i=x|0,f=x-i;return o.copy(arr[i]).lerp(arr[i+1],f)}
+function tr(u){return 8-3*((wI(WA,u)+1)/2)}
+
+// ---- UI
+var opts=PL.map(function(p,i){return '<option value="'+i+'">'+p.n+'</option>'}).join('');
+$('selA').innerHTML=opts;$('selB').innerHTML=opts;$('selA').value=S.A;$('selB').value=S.B;
+function pickChanged(){S.A=+$('selA').value;S.B=+$('selB').value;S.p=0;S.dir=1;build()}
+$('selA').onchange=$('selB').onchange=pickChanged;
+$('bPlay').onclick=function(){S.play=!S.play;this.textContent=S.play?'Pause':'Play'};
+$('bSwap').onclick=function(){var t=S.A;S.A=S.B;S.B=t;$('selA').value=S.A;$('selB').value=S.B;S.p=0;S.dir=1;build()};
+$('prog').addEventListener('input',function(){S.p=this.value/1000});
+var drag=false,lx=0,ly=0,cv=$('c');
+cv.addEventListener('pointerdown',function(e){drag=true;lx=e.clientX;ly=e.clientY;cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',function(e){if(!drag)return;S.yaw-=(e.clientX-lx)*0.004;S.pitch=clamp(S.pitch-(e.clientY-ly)*0.004,-1,1);lx=e.clientX;ly=e.clientY});
+cv.addEventListener('pointerup',function(){drag=false});
+
+// ---- loop
+var clk=new C.Clock(),T=0,bph=0,v1=new C.Vector3(),v2=new C.Vector3(),v3=new C.Vector3(),v4=new C.Vector3(),pc=new C.Color(),bgN=new C.Color(0x05080f),bgD=new C.Color(0x0b2038);
+function frame(){
+  var dt=Math.min(clk.getDelta(),0.05);T+=dt;
+  if(S.play){S.p+=S.dir*dt/S.dur;if(S.p>=1){S.p=1;S.dir=-1}else if(S.p<=0){S.p=0;S.dir=1}$('prog').value=Math.round(S.p*1000)}
+  S.look+=(S.dir-S.look)*Math.min(dt*2.5,1);
+  if(!drag){S.yaw*=1-Math.min(dt*1.5,1);S.pitch*=1-Math.min(dt*1.5,1)}
+  var p=S.p,u=0.02+p*0.9,PA=PL[S.A],PB=PL[S.B];
+  var cur={v:wI(WV,p),a:wI(WA,p)},tn=tone(cur),car=tn.car,bt=tn.bt;
+  var sun=wI(WS,p),air=mix(PA.air,PB.air,p),dk=mix(PA.dark,PB.dark,p),kp=mix(PA.kp,PB.kp,p),hz=mix(PA.wind,PB.wind,p);
+  bph+=dt*(0.4+bt/30*2.6);
+  $('rC').textContent=car;$('rB').textContent=bt.toFixed(1);$('rBd').textContent=band(bt)+' · '+quad(cur);
+  var lat=wI(WLat,p),lon=wI(WLon,p);
+  $('rLoc').textContent='over '+Math.abs(lat).toFixed(1)+(lat<0?'°S ':'°N ')+Math.abs(lon).toFixed(1)+(lon<0?'°W':'°E')+' · '+(sun>0.2?'day':'night')+' side · '+Math.round(KM*(S.dir>0?1-p:p)).toLocaleString('en')+' km to go';
+  // sky: fog thickens with haze, stars follow dark sky and night, background warms toward day
+  scene.fog.density=0.008+0.014*(1-air);scene.background.copy(bgN).lerp(bgD,sun*0.8);scene.fog.color.copy(scene.background);
+  starMat.opacity=clamp(0.2+0.75*dk*(1-sun*0.7),0,0.95);
+  // aurora grows with geomagnetic activity
+  var ai=clamp((kp-0.35)/0.5,0,1);
+  aur.position.copy(cam.position);
+  aL.forEach(function(ln,k){ln.material.opacity=ai*0.8;var pa=ln.geometry.attributes.position.array;
+    for(var n=0;n<AN;n++){var x=-90+n*3;pa[n*3]=x;pa[n*3+1]=26+k*4+4*Math.sin(x*0.06+T*0.5+k*1.7)*(1+ai);pa[n*3+2]=-70-k*12}
+    ln.geometry.attributes.position.needsUpdate=true});
+  // rings pulse at the beat; wind adds wobble
+  for(var j=0;j<RN;j++){var r=rings[j],t=r.userData.t,w=Math.sin(bph*6.283-j*0.42);
+    r.scale.setScalar(tr(t)*(1+0.13*w+0.04*hz*Math.sin(T*3+j)));r.material.opacity=0.32+0.3*(0.5+0.5*w);r.rotateZ(dt*(j%2?0.25:-0.25))}
+  var spd=0.035+0.02*((cur.a+1)/2);
+  for(var q=0;q<PN;q++){var uu=(pT[q]+T*spd)%1;
+    at(SP,uu,v1);at(SN,uu,v2);at(SB,uu,v3);var rad=tr(uu)*pRad[q]*0.95,ca=Math.cos(pAng[q]+T*0.1)*rad,sa=Math.sin(pAng[q]+T*0.1)*rad;
+    pPos[q*3]=v1.x+v2.x*ca+v3.x*sa;pPos[q*3+1]=v1.y+v2.y*ca+v3.y*sa;pPos[q*3+2]=v1.z+v2.z*ca+v3.z*sa;
+    pc.copy(cyan).lerp(amber,uu);pCol[q*3]=pc.r;pCol[q*3+1]=pc.g;pCol[q*3+2]=pc.b}
+  pg.attributes.position.needsUpdate=pg.attributes.color.needsUpdate=true;
+  [bA,bB].forEach(function(b,i){var d=b.userData;d.ico.rotation.x+=dt*0.5;d.ico.rotation.y+=dt*(i?-0.7:0.7);d.core.scale.setScalar(1+0.25*Math.sin(bph*6.283+i*2))});
+  grid.position.z=-L/2+((T*6)%6);
+  at(SP,u,v1);at(ST,u,v2).multiplyScalar(S.look);at(SB,u,v3);
+  cam.position.copy(v1).addScaledVector(v2,-5).addScaledVector(v3,0.7);
+  v4.copy(v1).addScaledVector(v2,12);cam.up.set(0,1,0);cam.lookAt(v4);
+  cam.rotateY(S.yaw);cam.rotateX(S.pitch);cam.fov=72+bt*0.15;cam.updateProjectionMatrix();
+  R.render(scene,cam);requestAnimationFrame(frame)}
+build();frame();
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(build);
+})();
+</script>
+</body>
+</html>
