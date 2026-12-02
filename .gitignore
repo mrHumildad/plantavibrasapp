@@ -25,3 +25,6 @@ releases/
 *.njsproj
 *.sln
 *.sw?
+
+experiment/
+.freebuff/
