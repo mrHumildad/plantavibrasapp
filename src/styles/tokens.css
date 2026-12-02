@@ -1,0 +1,138 @@
+/* Plantavibras — generated from tokens.json */
+:root, [data-theme="night"] {
+  --ground: #032201; /* Night: --black of plantavibras.com. Day: the website's page colour --white (#F0F4ED). */
+  --surface: #0f2c0d; /* Quiet panels and sheets on the ground (mist at 5% over ground). Use sparingly: most screens have no panels. */
+  --surface-raised: #183516; /* Raised controls: slider tracks, question options, inputs (mist at 9% over ground). */
+  --line: rgba(184, 254, 30, 0.16); /* Hairlines and panel borders. Source: --border in src/index.css. */
+  --ink: #f0f4ed; /* Primary text and icons on ground, surface and surface-raised (15.3:1 on ground). Source: --white. */
+  --ink-muted: #9ba898; /* Secondary text, units and hints. Night: mist at 64% (6.9:1 on ground). Day: the website's --dark olive #4F4F03 (7.7:1 on mist). */
+  --lime: #b8fe1e; /* The one accent and the logo colour (--accent on plantavibras.com): play button, picked point, focus rings, the wordmark title. Night: works as text (14:1). Day: fill, border or title-with-black-shadow only, never plain text (1.1:1 on mist). Text on lime is on-lime. */
+  --on-lime: #032201; /* Text and icons on a lime fill (14:1). */
+  --olive: #4f4f03; /* Aura glow at the top of screens (the radial wash in index.css). Decoration only, never text or borders (2:1 on ground). */
+  --teal: #50808e; /* Calm quadrant field and marks, the trip's cool end. Marks and fills only, not small text (3.9:1 on ground). Source: rgb(80,128,142) in the gradients. */
+  --crimson: #a71d31; /* Tense quadrant aura and large fields only. Too dark for marks or text on ground (2.3:1): use tense for those. Source: --red. */
+  --tense: #e0566a; /* Tense markers, chips and warnings. Night: NEW #E0566A derived from crimson for 4.6:1 on ground. Day: crimson itself (6.6:1 on mist). */
+  --lavender: #d2d6ef; /* Fatigued quadrant marks. Night: the website gradient's #D2D6EF (11.8:1). Day: NEW #5A5F8A, a darker lavender for 5.5:1 on mist. */
+  --graphite: #2d2d2a; /* Neutral dark field in the aura gradient. Decoration only. Source: --gradient-top. */
+  --data-character: #35e0d0; /* Slow 'character' data in Places. Night: world-trip cyan #35E0D0. Day: NEW #127A70 for 4.7:1 on mist. */
+  --data-today: #ffb454; /* Live 'today' data in Places. Night: world-trip amber #FFB454. Day: NEW #9A5B00 for 4.9:1 on mist. */
+  --gold: #ffd700; /* People and events, from the website's team cards (#FFD700 active, #D4AF37 border): member roles, live-event badges, the 'next experiment' highlight. Fill, border and text on night; fill and border only on day (1.9:1 on mist). */
+  --drab: #6b8e23; /* Olive-drab second offset shadow under poster names (website .member-name). Decoration only. */
+  --lime-bright: #aeff00; /* Brighter lime used on plantavibras.com hovers and highlights. Use only for a pressed or hover state of lime. */
+  --black: #000000; /* Hard offset text-shadow of the wordmark and posters (website h1: 5px 5px #000), and the logo's app-icon tile. */
+  --glow-lime: 0 0 32px rgba(184, 254, 30, 0.35); /* Only on the play button while playing: the one glowing thing on screen. */
+  --offset-ink: 3px 3px 0 #000000; /* The website's hard offset shadow on cards and buttons (box-shadow 3px 3px). Use on at most one raised element per screen. */
+  --shadow-wordmark: 5px 5px 0 #000000; /* As a text-shadow under the lime wordmark (website h1). The wordmark only. */
+}
+[data-theme="day"] {
+  --ground: #f0f4ed;
+  --surface: #ffffff;
+  --surface-raised: #e6ebe2;
+  --line: rgba(3, 34, 1, 0.16);
+  --ink: #032201;
+  --ink-muted: #4f4f03;
+  --on-lime: #032201;
+  --tense: #a71d31;
+  --lavender: #5a5f8a;
+  --data-character: #127a70;
+  --data-today: #9a5b00;
+  --gold: #d4af37;
+  --offset-ink: 3px 3px 0 #032201;
+}
+:root {
+  --space-1: 4px; /* Icon-to-label gaps. */
+  --space-2: 8px; /* Chip padding, tight stacks. */
+  --space-3: 12px; /* Between a label and its value. */
+  --space-4: 16px; /* Control padding, list gaps. */
+  --space-6: 24px; /* Screen side margins on phones, card padding. */
+  --space-8: 32px; /* Between groups on a screen. */
+  --space-12: 48px; /* Between the hero and the controls. */
+  --space-16: 64px; /* Top and bottom breathing room of a full screen. */
+  --radius-sm: 12px; /* Inputs, question options, small cards. Source: App.css. */
+  --radius-md: 16px; /* Sheets and panels. Source: App.css. */
+  --radius-lg: 18px; /* Large cards such as the arrival postcard. Source: App.css. */
+  --radius-pill: 999px; /* Chips, secondary buttons, the play button (a disc). Source: App.css. */
+  --border-brand: 7px; /* The website's thick lime frame (buttons 7px, cards 10px). In the app: the arrival postcard and the event card only; everything else uses 1px line. */
+  --font-brand: "Kode Mono", ui-monospace, monospace;
+  --font-poster: Impact, "Arial Narrow Bold", sans-serif;
+  --text-wordmark: 700 56px/56px var(--font-brand); /* The name only: uppercase, lime, with the hard black offset shadow (shadow-wordmark). Website h1. */
+  --text-display: 700 48px/52px var(--font-brand); /* One word per screen: the mode or destination, uppercase. */
+  --text-title: 700 28px/34px var(--font-brand); /* Check-in questions and trip titles. Website h2 weight. */
+  --text-heading: 700 20px/28px var(--font-brand); /* Section and card headings. */
+  --text-body: 400 16px/26px var(--font-brand); /* Running text. Kode Mono is wide: keep lines under about 40 characters on phones and paragraphs short. */
+  --text-small: 400 13px/20px var(--font-brand); /* Hints and captions in ink-muted. */
+  --text-label: 700 11px/16px var(--font-brand); /* Uppercase micro-labels (website .member-role style). Set text-transform: uppercase. */
+  --text-readout: 500 40px/44px var(--font-brand); /* The one live number on a screen. */
+  --text-numeric: 500 14px/20px var(--font-brand); /* Inline values and data postcards. */
+  --text-poster: 900 48px/48px var(--font-poster); /* Team and event posters only (website .member-name): uppercase white with gold then drab offset shadows. Never in the app's core screens. */
+}
+.wordmark {
+  font-family: var(--font-brand);
+  font-size: 56px;
+  line-height: 56px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.display {
+  font-family: var(--font-brand);
+  font-size: 48px;
+  line-height: 52px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.title {
+  font-family: var(--font-brand);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.heading {
+  font-family: var(--font-brand);
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-brand);
+  font-size: 16px;
+  line-height: 26px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.small {
+  font-family: var(--font-brand);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.label {
+  font-family: var(--font-brand);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+}
+.readout {
+  font-family: var(--font-brand);
+  font-size: 40px;
+  line-height: 44px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.numeric {
+  font-family: var(--font-brand);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.poster {
+  font-family: var(--font-poster);
+  font-size: 48px;
+  line-height: 48px;
+  font-weight: 900;
+  letter-spacing: 2px;
+}

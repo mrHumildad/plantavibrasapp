@@ -1,0 +1,44 @@
+// Enforces the manifest rules the experiment got wrong. Runs after
+// `cap add android` and every `cap sync android` (see package.json), and is
+// idempotent: running it twice changes nothing the second time.
+//
+// - allowBackup="false" and fullBackupContent="false": voice, heart rate and
+//   breathing are health data and must never leave the device via Android
+//   backup.
+// - Microphone permissions are NOT added here; they arrive with the voice
+//   check-in (P3), together with MODIFY_AUDIO_SETTINGS, which Capacitor's
+//   WebChromeClient needs beside RECORD_AUDIO.
+
+import { readFileSync, writeFileSync } from 'node:fs'
+
+const path = new URL('../android/app/src/main/AndroidManifest.xml', import.meta.url)
+
+let xml
+try {
+  xml = readFileSync(path, 'utf8')
+} catch {
+  console.error('android-manifest: no Android project yet. Run `npm run android:init` first.')
+  process.exit(1)
+}
+
+function setAppAttribute(source, name, value) {
+  const attr = new RegExp(`android:${name}="[^"]*"`)
+  const appTag = /<application\b[^>]*>/
+  const tag = source.match(appTag)?.[0]
+  if (!tag) throw new Error('android-manifest: <application> tag not found')
+  const fixed = attr.test(tag)
+    ? tag.replace(attr, `android:${name}="${value}"`)
+    : tag.replace('<application', `<application\n        android:${name}="${value}"`)
+  return source.replace(tag, fixed)
+}
+
+const before = xml
+xml = setAppAttribute(xml, 'allowBackup', 'false')
+xml = setAppAttribute(xml, 'fullBackupContent', 'false')
+
+if (xml !== before) {
+  writeFileSync(path, xml)
+  console.log('android-manifest: set allowBackup="false" and fullBackupContent="false"')
+} else {
+  console.log('android-manifest: already compliant')
+}
