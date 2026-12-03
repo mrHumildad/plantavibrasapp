@@ -1,53 +1,75 @@
 /**
- * After-trip re-check (questions v2): inner weather and "where is it tight"
- * again, then before → after ("storm → clear, 3 knots → 1"). Before and after
- * are compared on the same two items, so the comparison is fair even though
- * the full check-in had more questions.
+ * After-trip re-check: no questions. The person touches the feeling map where
+ * they are now; that point is compared with where the trip started and the
+ * goal it was steering toward, giving the session's efficiency.
  */
 
 import type { AffectPoint } from '../audio/tone'
-import { BODY_SPOTS, INNER_WEATHERS, WEATHER_TABLE, type BodySpot, type CheckInAnswers, type InnerWeather } from './scoring'
+import { INNER_WEATHERS, WEATHER_TABLE, type InnerWeather } from './scoring'
 
-export interface RecheckAnswers {
-  weather: InnerWeather
-  tight: BodySpot[]
+export interface TripEfficiency {
+  /** 1 = landed on the goal, 0 = no closer than at the start, < 0 = further away. −1…1. */
+  efficiency: number
+  /** How far along the start → goal line the person moved (1 = all the way, may overshoot). */
+  progress: number
+  /** Straight-line distance moved on the map. */
+  moved: number
+  /** Distance still left to the goal. */
+  remaining: number
 }
 
-export interface RecheckResult {
-  before: RecheckAnswers
-  after: RecheckAnswers
-  /** The weather's mood (→) and energy (↑), each −1…+1. */
-  beforePoint: AffectPoint
-  afterPoint: AffectPoint
-  /** After − before mood of the weather (positive = brighter). */
-  deltaMood: number
-  /** After − before number of tight spots (negative = fewer knots). */
-  deltaKnots: number
+/** Below this start → goal distance the trip is "hold steady": measured against this instead. */
+const MIN_SPAN = 0.25
+
+const dist = (a: AffectPoint, b: AffectPoint) => Math.hypot(a.valence - b.valence, a.arousal - b.arousal)
+const round2 = (x: number) => Math.round(x * 100) / 100
+
+export function clampPoint(p: AffectPoint): AffectPoint {
+  const c = (x: number) => Math.max(-1, Math.min(1, x))
+  return { valence: round2(c(p.valence)), arousal: round2(c(p.arousal)) }
 }
 
+export function tripEfficiency(start: AffectPoint, goal: AffectPoint, after: AffectPoint): TripEfficiency {
+  const span = dist(start, goal)
+  const remaining = dist(after, goal)
+  const efficiency = Math.max(-1, Math.min(1, 1 - remaining / Math.max(span, MIN_SPAN)))
+  const gx = goal.valence - start.valence
+  const gy = goal.arousal - start.arousal
+  const progress =
+    span < 1e-6 ? (remaining < MIN_SPAN ? 1 : 0) : ((after.valence - start.valence) * gx + (after.arousal - start.arousal) * gy) / (span * span)
+  return {
+    efficiency: round2(efficiency),
+    progress: round2(progress),
+    moved: round2(dist(start, after)),
+    remaining: round2(remaining),
+  }
+}
+
+/** A gentle word for the efficiency. */
+export function efficiencyWord(e: number): string {
+  if (e >= 0.75) return 'Arrived'
+  if (e >= 0.4) return 'Most of the way'
+  if (e > 0.1) return 'Part of the way'
+  if (e > -0.1) return 'Held steady'
+  return 'Drifted elsewhere'
+}
+
+export function isAffectPoint(p: unknown): p is AffectPoint {
+  if (!p || typeof p !== 'object') return false
+  const r = p as Record<string, unknown>
+  const ok = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x >= -1 && x <= 1
+  return ok(r.valence) && ok(r.arousal)
+}
+
+/** The inner weather's mood (→) and energy (↑): used to read old weather re-checks. */
 export function weatherPoint(weather: InnerWeather): AffectPoint {
   const w = WEATHER_TABLE[weather]
   return { valence: w.h, arousal: w.a }
 }
 
-export function isRecheckAnswers(a: unknown): a is RecheckAnswers {
-  if (!a || typeof a !== 'object') return false
-  const r = a as Record<string, unknown>
-  return (
-    (INNER_WEATHERS as readonly unknown[]).includes(r.weather) &&
-    Array.isArray(r.tight) &&
-    r.tight.every((s) => (BODY_SPOTS as readonly unknown[]).includes(s))
-  )
-}
-
-export function compareRecheck(before: CheckInAnswers, after: RecheckAnswers): RecheckResult {
-  const b: RecheckAnswers = { weather: before.weather, tight: [...before.tight] }
-  return {
-    before: b,
-    after: { weather: after.weather, tight: [...after.tight] },
-    beforePoint: weatherPoint(b.weather),
-    afterPoint: weatherPoint(after.weather),
-    deltaMood: +(WEATHER_TABLE[after.weather].h - WEATHER_TABLE[b.weather].h).toFixed(2),
-    deltaKnots: after.tight.length - b.tight.length,
-  }
+/** Re-checks saved before the map (inner weather + tight spots) become their weather's point. */
+export function legacyAfterPoint(a: unknown): AffectPoint | null {
+  if (!a || typeof a !== 'object') return null
+  const w = (a as Record<string, unknown>).weather
+  return (INNER_WEATHERS as readonly unknown[]).includes(w) ? weatherPoint(w as InnerWeather) : null
 }

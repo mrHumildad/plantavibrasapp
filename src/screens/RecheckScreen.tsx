@@ -1,94 +1,127 @@
-import { useState } from 'react'
-import { knots, SPOT_LABEL, WEATHER_LABEL, WEATHER_QUESTION } from '../checkin/questions'
-import { compareRecheck, type RecheckAnswers, type RecheckResult } from '../checkin/recheck'
-import { BODY_SPOTS, type BodySpot, type CheckInResult, type InnerWeather } from '../checkin/scoring'
+import { useEffect, useState } from 'react'
+import type { AffectPoint } from '../audio/tone'
+import { efficiencyWord, tripEfficiency, type TripEfficiency } from '../checkin/recheck'
+import { quadrantOf, type CheckInResult } from '../checkin/scoring'
 import { AffectMap } from '../components/AffectMap'
 
 interface RecheckScreenProps {
   checkIn: CheckInResult
   destinationLabel: string
   onAgain: () => void
-  /** The answers after the trip, for the person's history. */
-  onResult?: (after: RecheckAnswers) => void
+  /** Where the person placed themself after the trip, for their history. */
+  onResult?: (after: AffectPoint) => void
 }
 
-/** Inner weather and tight spots again, then before → after. Saved to the on-device history. */
-export function RecheckScreen({ checkIn, destinationLabel, onAgain, onResult }: RecheckScreenProps) {
-  const [weather, setWeather] = useState<InnerWeather | null>(null)
-  const [tight, setTight] = useState<BodySpot[]>([])
-  const [result, setResult] = useState<RecheckResult | null>(null)
+const QUADRANT_LABEL = { calm: 'Calm', excited: 'Excited', tense: 'Tense', fatigued: 'Fatigued' } as const
+/** When the efficiency number starts counting, so it lands after the route has drawn. */
+const COUNT_DELAY_MS = 1900
+const COUNT_MS = 1100
 
-  if (result) {
-    const b = result.before
-    const a = result.after
-    return (
-      <main className="screen summary" aria-labelledby="after-title">
-        <h1 id="after-title" className="summary-title">
-          After {checkIn.answers.minutes} min toward {destinationLabel}
-        </h1>
-        <p className="recheck-line">
-          {WEATHER_LABEL[b.weather].toLowerCase()} → {WEATHER_LABEL[a.weather].toLowerCase()}, {knots(b.tight.length)} →{' '}
-          {a.tight.length}
+/**
+ * After the trip, no questions: the person touches the feeling map where they
+ * are now and confirms. Then the trip's start and goal appear, the route they
+ * actually travelled draws in, and the session's efficiency counts up.
+ */
+export function RecheckScreen({ checkIn, destinationLabel, onAgain, onResult }: RecheckScreenProps) {
+  const [picked, setPicked] = useState<AffectPoint | null>(null)
+  const [result, setResult] = useState<TripEfficiency | null>(null)
+  const revealed = result !== null
+
+  function confirm() {
+    if (!picked) return
+    setResult(tripEfficiency(checkIn.start, checkIn.destination.point, picked))
+    onResult?.(picked)
+  }
+
+  return (
+    <main className={`screen summary recheck${revealed ? ' is-revealed' : ''}`} aria-labelledby="recheck-title">
+      <h1 id="recheck-title" className="summary-title">
+        {revealed ? `After ${checkIn.answers.minutes} min toward ${destinationLabel}` : 'Where are you now?'}
+      </h1>
+      <p className="pv-small recheck-hint">
+        {revealed
+          ? 'Ring: where you started. Teal: the goal. Lime: you now.'
+          : 'Touch the map where you feel you are. Drag to adjust.'}
+      </p>
+
+      <AffectMap
+        className={revealed ? 'affect-map--reveal' : undefined}
+        start={revealed ? checkIn.start : undefined}
+        destination={revealed ? checkIn.destination.point : undefined}
+        destinationLabel={destinationLabel}
+        reached={revealed ? (picked ?? undefined) : undefined}
+        picked={revealed ? undefined : picked}
+        onPick={revealed ? undefined : setPicked}
+      />
+
+      {revealed ? (
+        <Efficiency result={result} />
+      ) : (
+        <p className="recheck-where" aria-live="polite">
+          {picked ? QUADRANT_LABEL[quadrantOf(picked)] : ' '}
         </p>
-        <AffectMap start={result.beforePoint} destination={result.afterPoint} destinationLabel="now" />
-        <p className="pv-small">Ring: before. Dot: now. Mood across, energy up.</p>
+      )}
+
+      {revealed ? (
         <button type="button" className="pv-primary" onClick={onAgain}>
           Back to menu
         </button>
-      </main>
-    )
-  }
-
-  const toggle = (spot: BodySpot) => setTight((t) => (t.includes(spot) ? t.filter((s) => s !== spot) : [...t, spot]))
-
-  return (
-    <main className="screen checkin" aria-labelledby="recheck-title">
-      <h1 id="recheck-title" className="checkin-title">
-        {WEATHER_QUESTION.title}
-      </h1>
-      <div className="choice-grid" role="radiogroup" aria-labelledby="recheck-title">
-        {WEATHER_QUESTION.options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={weather === o.value}
-            className={`choice${weather === o.value ? ' is-on' : ''}`}
-            onClick={() => setWeather(o.value)}
-          >
-            <span className="choice-label">{o.label}</span>
-          </button>
-        ))}
-      </div>
-      <h2 id="recheck-tight" className="recheck-sub">
-        Where is it tight now?
-      </h2>
-      <div className="choice-grid" role="group" aria-labelledby="recheck-tight">
-        {BODY_SPOTS.map((spot) => (
-          <button
-            key={spot}
-            type="button"
-            aria-pressed={tight.includes(spot)}
-            className={`choice${tight.includes(spot) ? ' is-on' : ''}`}
-            onClick={() => toggle(spot)}
-          >
-            <span className="choice-label">{SPOT_LABEL[spot]}</span>
-          </button>
-        ))}
-      </div>
-      <button
-        type="button"
-        className="pv-primary checkin-done"
-        disabled={weather === null}
-        onClick={() => {
-          if (weather === null) return
-          const after = { weather, tight }
-          setResult(compareRecheck(checkIn.answers, after))
-          onResult?.(after)
-        }}
-      >
-        Compare
-      </button>
+      ) : (
+        <button type="button" className="pv-primary" disabled={!picked} onClick={confirm}>
+          This is me
+        </button>
+      )}
     </main>
+  )
+}
+
+function useCountUp(target: number) {
+  const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [value, setValue] = useState(0)
+  useEffect(() => {
+    if (reduced) return
+    let raf = 0
+    const t0 = performance.now() + COUNT_DELAY_MS
+    const tick = (t: number) => {
+      const k = Math.max(0, Math.min(1, (t - t0) / COUNT_MS))
+      const eased = 1 - Math.pow(1 - k, 3)
+      setValue(target * eased)
+      if (k < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [target, reduced])
+  return reduced ? target : value
+}
+
+function Efficiency({ result }: { result: TripEfficiency }) {
+  const pct = Math.round(result.efficiency * 100)
+  const shown = Math.round(useCountUp(pct))
+  const along = Math.round(Math.max(-1, Math.min(2, result.progress)) * 100)
+  return (
+    <section className="recheck-eff" aria-label={`Session efficiency ${pct} percent. ${efficiencyWord(result.efficiency)}.`}>
+      <div className="recheck-eff-num" aria-hidden="true">
+        {shown}
+        <span className="recheck-eff-unit">%</span>
+      </div>
+      <div className="pv-label recheck-eff-label">Efficiency · {efficiencyWord(result.efficiency)}</div>
+      <div className="recheck-eff-bar" aria-hidden="true">
+        <span style={{ width: `${Math.max(0, pct)}%` }} />
+      </div>
+      <dl className="recheck-eff-stats">
+        <div>
+          <dt>along the route</dt>
+          <dd>{along}%</dd>
+        </div>
+        <div>
+          <dt>moved</dt>
+          <dd>{result.moved.toFixed(2)}</dd>
+        </div>
+        <div>
+          <dt>left to goal</dt>
+          <dd>{result.remaining.toFixed(2)}</dd>
+        </div>
+      </dl>
+    </section>
   )
 }

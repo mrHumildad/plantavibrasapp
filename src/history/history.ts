@@ -8,7 +8,8 @@
  * scoring changes apply to old answers too. Pure: storage is injected.
  */
 
-import { isRecheckAnswers, type RecheckAnswers } from '../checkin/recheck'
+import type { AffectPoint } from '../audio/tone'
+import { isAffectPoint, legacyAfterPoint, tripEfficiency, type TripEfficiency } from '../checkin/recheck'
 import {
   BODY_SPOTS,
   CAFFEINE_MAX,
@@ -37,8 +38,8 @@ export const HISTORY_MAX_ENTRIES = 200
 export interface TripRecord {
   /** ISO time the trip arrived. */
   at: string
-  /** Re-check answers (inner weather, tight spots), if the person gave them. */
-  after?: RecheckAnswers
+  /** Where the person placed themself on the feeling map after the trip, if they did. */
+  after?: AffectPoint
 }
 
 export interface HistoryEntry {
@@ -98,9 +99,9 @@ function parseTrip(t: unknown): TripRecord | null {
   if (!t || typeof t !== 'object') return null
   const r = t as Record<string, unknown>
   if (!isTime(r.at)) return null
-  if (r.after !== undefined && isRecheckAnswers(r.after)) {
-    return { at: r.at, after: { weather: r.after.weather, tight: [...r.after.tight] } }
-  }
+  if (isAffectPoint(r.after)) return { at: r.at, after: { valence: r.after.valence, arousal: r.after.arousal } }
+  const legacy = legacyAfterPoint(r.after)
+  if (legacy) return { at: r.at, after: legacy }
   return { at: r.at }
 }
 
@@ -165,18 +166,18 @@ export function addTrip(
   )
 }
 
-/** The re-check answers for this check-in's latest trip. */
+/** Where the person was after this check-in's latest trip. */
 export function setLastTripAfter(
   entries: HistoryEntry[],
   id: string,
-  after: RecheckAnswers,
+  after: AffectPoint,
   store: KeyValueStore | null = browserStore(),
 ): HistoryEntry[] {
   return save(
     entries.map((e) => {
       if (e.id !== id || e.trips.length === 0) return e
       const trips = e.trips.slice()
-      trips[trips.length - 1] = { ...trips[trips.length - 1], after: { weather: after.weather, tight: [...after.tight] } }
+      trips[trips.length - 1] = { ...trips[trips.length - 1], after: { valence: after.valence, arousal: after.arousal } }
       return { ...e, trips }
     }),
     store,
@@ -206,16 +207,29 @@ export function clearHistory(store: KeyValueStore | null = browserStore()): Hist
 export interface MoodChange {
   /** ISO time of the trip. */
   at: string
-  before: RecheckAnswers
-  after: RecheckAnswers
+  /** The check-in's point, the goal it steered toward, and where the person landed. */
+  start: AffectPoint
+  goal: AffectPoint
+  after: AffectPoint
+  efficiency: TripEfficiency
 }
 
 /** Every trip with a re-check, oldest first: what the trend chart draws. */
 export function moodChanges(entries: HistoryEntry[]): MoodChange[] {
   const out: MoodChange[] = []
   for (const e of entries) {
-    for (const t of e.trips) {
-      if (t.after) out.push({ at: t.at, before: { weather: e.answers.weather, tight: e.answers.tight }, after: t.after })
+    const trips = e.trips.filter((t) => t.after)
+    if (trips.length === 0) continue
+    const r = resultOf(e)
+    for (const t of trips) {
+      const after = t.after as AffectPoint
+      out.push({
+        at: t.at,
+        start: r.start,
+        goal: r.destination.point,
+        after,
+        efficiency: tripEfficiency(r.start, r.destination.point, after),
+      })
     }
   }
   return out.sort((a, b) => a.at.localeCompare(b.at))

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { scoreCheckIn, type CheckInAnswers } from '../checkin/scoring'
+import { tripEfficiency } from '../checkin/recheck'
 import {
   addCheckIn,
   addTrip,
@@ -59,24 +60,27 @@ describe('history', () => {
     let h = addCheckIn([], at(id), store)
     h = addTrip(h, id, new Date('2026-12-01T10:20:00.000Z'), store)
     h = addTrip(h, id, new Date('2026-12-02T09:00:00.000Z'), store)
-    h = setLastTripAfter(h, id, { weather: 'clear', tight: ['jaw'] }, store)
+    h = setLastTripAfter(h, id, { valence: 0.5, arousal: -0.5 }, store)
     const [entry] = loadHistory(store)
     expect(entry.trips).toEqual([
       { at: '2026-12-01T10:20:00.000Z' },
-      { at: '2026-12-02T09:00:00.000Z', after: { weather: 'clear', tight: ['jaw'] } },
+      { at: '2026-12-02T09:00:00.000Z', after: { valence: 0.5, arousal: -0.5 } },
     ])
+    const r = resultOf(entry)
     expect(moodChanges(h)).toEqual([
       {
         at: '2026-12-02T09:00:00.000Z',
-        before: { weather: 'storm', tight: ['jaw', 'chest', 'head'] },
-        after: { weather: 'clear', tight: ['jaw'] },
+        start: r.start,
+        goal: r.destination.point,
+        after: { valence: 0.5, arousal: -0.5 },
+        efficiency: tripEfficiency(r.start, r.destination.point, { valence: 0.5, arousal: -0.5 }),
       },
     ])
   })
 
   it('ignores a re-check with no trip', () => {
     const id = '2026-12-01T10:00:00.000Z'
-    const h = setLastTripAfter(addCheckIn([], at(id), memoryStore()), id, { weather: 'clear', tight: [] }, memoryStore())
+    const h = setLastTripAfter(addCheckIn([], at(id), memoryStore()), id, { valence: 0, arousal: 0 }, memoryStore())
     expect(h[0].trips).toEqual([])
   })
 
@@ -122,13 +126,26 @@ describe('history', () => {
           {
             id: '2026-12-02T10:00:00.000Z',
             answers,
-            trips: [{ at: 'x' }, { at: '2026-12-02T10:30:00.000Z', after: { weather: 'hail', tight: [] } }],
+            trips: [
+              { at: 'x' },
+              { at: '2026-12-02T10:30:00.000Z', after: { weather: 'hail', tight: [] } },
+              { at: '2026-12-02T10:40:00.000Z', after: { valence: 3, arousal: 0 } },
+              { at: '2026-12-02T10:50:00.000Z', after: { weather: 'storm', tight: ['jaw'] } },
+            ],
           },
         ],
       }),
     )
     expect(loadHistory(store)).toEqual([
-      { id: '2026-12-02T10:00:00.000Z', answers, trips: [{ at: '2026-12-02T10:30:00.000Z' }] },
+      {
+        id: '2026-12-02T10:00:00.000Z',
+        answers,
+        trips: [
+          { at: '2026-12-02T10:30:00.000Z' },
+          { at: '2026-12-02T10:40:00.000Z' },
+          { at: '2026-12-02T10:50:00.000Z', after: { valence: -0.7, arousal: 0.8 } },
+        ],
+      },
     ])
   })
 })
