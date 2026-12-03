@@ -15,7 +15,7 @@ interface SoundLabProps {
   a: Scape
   b: Scape
   onChange: (a: Scape, b: Scape) => void
-  /** Mock data feeds; changing one regenerates both sounds. */
+  /** Weather feeds for A (from the inner weather); changing one regenerates A. */
   feeds?: Feeds
   onFeeds?: (feeds: Feeds) => void
   aLabel: string
@@ -74,7 +74,7 @@ export function SoundLab({ a, b, onChange, feeds, onFeeds, aLabel, bLabel }: Sou
     <div className="lab">
       {feeds && onFeeds && (
         <table className="lab-table">
-          <caption className="pv-label">Mock data (regenerates both sounds)</caption>
+          <caption className="pv-label">Inner weather (regenerates A)</caption>
           <tbody>
             {FEED_SPECS.map((spec) => (
               <tr key={spec.key}>

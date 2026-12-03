@@ -354,7 +354,7 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
     const route = planAtMount?.route
     // Changing the rate mid-session would jump the breath phase.
     if (!route || !pacerRef.current || clock.snapshot().state !== 'idle') return
-    pacerRef.current = createPacerPlan(route, bpm)
+    pacerRef.current = createPacerPlan(route, bpm, pacerRef.current.goalBpm)
     setPacerStartState(pacerRef.current.startBpm)
   }
 

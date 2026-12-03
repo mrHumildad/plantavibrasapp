@@ -1,41 +1,75 @@
 /**
- * Check-in scoring (Fusion plan, "Check-in questionnaire and trip config").
+ * Check-in scoring, questions v2 (docs/Plantavibras — Check-in questions v2).
  *
- * Every raw answer is scaled to −1…+1, then:
+ * The answers count real things (inner weather, tight spots, hours slept,
+ * open loops), and each one fills one of the five factors the Fusion plan
+ * formulas use, all scaled to −1…+1:
+ *
+ *   h    ← inner weather
+ *   aSAM ← inner weather, or the heartbeat count when given; + caffeine
+ *   ta   ← number of tight spots (0–4)
+ *   ea   ← hours slept (≤4 → 0, 5 → 1, 6 → 2, 7 → 3, 8+ → 4)
+ *   d    ← open loops (15+ → 1 … 0 → 5)
+ *
  *   v = h − 0.25 · max(0, ta − ea)
  *   a = 0.5 · aSAM + 0.25 · ta + 0.25 · ea
- * Tension above vitality pulls valence down, so "wired and anxious" lands in
- * Tense rather than Excited. Weights are first guesses, to tune in a pilot.
+ *
+ * Weights and tables are first guesses, to tune in a pilot.
  */
 
 import type { AffectPoint } from '../audio/tone'
 
-export type DestinationId = 'calm' | 'focus' | 'energy' | 'sleep'
-export type SoundTaste = 'tone' | 'music' | 'rain'
+export type DestinationId = 'calm' | 'focus' | 'energy' | 'sleep' | 'connect'
+export const DESTINATION_IDS: readonly DestinationId[] = ['calm', 'focus', 'energy', 'sleep', 'connect']
 export type Quadrant = 'calm' | 'excited' | 'tense' | 'fatigued'
 
-/** Raw answers, exactly as the person gave them. */
-export interface CheckInAnswers {
-  /** 1 (very unpleasant) … 9 (very pleasant) */
-  mood: number
-  /** 1 (very low energy) … 9 (very high energy) */
-  energy: number
-  /** 0 (not at all) … 4 (very) tense or restless */
-  tension: number
-  /** 0 (not at all) … 4 (very) awake and lively */
-  vitality: number
-  /** 1 (things control me) … 5 (I am in control) */
-  control: number
-  destination: DestinationId
-  minutes: SessionMinutes
-  headphones: boolean
-  phoneOnChest: boolean
-  taste: SoundTaste
-}
+export const INNER_WEATHERS = ['clear', 'breezy', 'overcast', 'fog', 'drizzle', 'storm', 'starry'] as const
+export type InnerWeather = (typeof INNER_WEATHERS)[number]
+
+export const BODY_SPOTS = ['jaw', 'shoulders', 'chest', 'belly', 'head'] as const
+export type BodySpot = (typeof BODY_SPOTS)[number]
+
+export const LANDSCAPES = ['forest', 'sea', 'mountain', 'desert', 'nightsky', 'citydawn'] as const
+export type Landscape = (typeof LANDSCAPES)[number]
+
+export const LISTENINGS = ['headphones', 'speaker', 'chest'] as const
+export type Listening = (typeof LISTENINGS)[number]
+
+export const NOISES = ['silent', 'murmur', 'street', 'loud'] as const
+export type Noise = (typeof NOISES)[number]
 
 /** 1 minute is a short try-out; the safety slew means it only moves partway. */
 export const SESSION_MINUTE_CHOICES = [1, 5, 10, 20, 40] as const
 export type SessionMinutes = (typeof SESSION_MINUTE_CHOICES)[number]
+
+/** 15 stands for "15 or more". */
+export const OPEN_LOOP_CHOICES = [0, 1, 3, 7, 15] as const
+export type OpenLoops = (typeof OPEN_LOOP_CHOICES)[number]
+
+/** 10 stands for "10 or more". */
+export const SLEEP_HOURS_MAX = 10
+/** 4 stands for "4 or more". */
+export const CAFFEINE_MAX = 4
+
+/** Raw answers, exactly as the person gave them. */
+export interface CheckInAnswers {
+  weather: InnerWeather
+  /** Tight spots; empty = nowhere. */
+  tight: BodySpot[]
+  /** 0 … 10 (10 = 10 or more). */
+  sleepHours: number
+  openLoops: OpenLoops
+  destination: DestinationId
+  landscape: Landscape
+  minutes: SessionMinutes
+  listening: Listening
+  noise: Noise
+  /** Optional body counts (health data: on this device only). */
+  heartbeats10s?: number
+  breaths30s?: number
+  /** Coffees, teas or mate so far today (4 = 4 or more). */
+  caffeine?: number
+}
 
 /** Scaled factors, each −1…+1. */
 export interface ScaledFactors {
@@ -62,7 +96,28 @@ export const DESTINATIONS: Record<DestinationId, AffectPoint> = {
   focus: { valence: 0.3, arousal: 0.2 },
   energy: { valence: 0.6, arousal: 0.6 },
   sleep: { valence: 0.2, arousal: -0.85 },
+  connect: { valence: 0.6, arousal: 0.3 },
 }
+
+/** Inner weather → mood (h), energy (a) and scape A's weather feeds (0…1). */
+export const WEATHER_TABLE: Record<
+  InnerWeather,
+  { h: number; a: number; rain: number; wind: number; daylight: number }
+> = {
+  clear: { h: 0.8, a: 0.2, rain: 0, wind: 0.1, daylight: 1 },
+  breezy: { h: 0.4, a: 0.5, rain: 0, wind: 0.8, daylight: 0.8 },
+  overcast: { h: -0.1, a: -0.3, rain: 0.15, wind: 0.2, daylight: 0.5 },
+  fog: { h: -0.4, a: -0.6, rain: 0.1, wind: 0, daylight: 0.3 },
+  drizzle: { h: -0.4, a: -0.2, rain: 0.55, wind: 0.3, daylight: 0.4 },
+  storm: { h: -0.7, a: 0.8, rain: 0.9, wind: 0.9, daylight: 0.3 },
+  starry: { h: 0.3, a: -0.7, rain: 0, wind: 0.05, daylight: 0 },
+}
+
+/** Resting pulse that maps to aSAM 0, and the bpm per unit. */
+export const PULSE_MID_BPM = 66
+export const PULSE_SPAN_BPM = 24
+export const CAFFEINE_STEP = 0.1
+export const CAFFEINE_MAX_BOOST = 0.3
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
@@ -75,13 +130,50 @@ export function scaleAnswer(value: number, min: number, max: number): number {
   return ((v - min) / (max - min)) * 2 - 1
 }
 
+/** Hours slept → vitality 0–4. */
+export function vitalityFromSleep(hours: number): number {
+  if (hours <= 4) return 0
+  if (hours >= 8) return 4
+  return Math.round(hours) - 4
+}
+
+/** Open loops → control 1–5 (more loops, less control). */
+export function controlFromLoops(loops: number): number {
+  if (loops >= 15) return 1
+  if (loops >= 7) return 2
+  if (loops >= 3) return 3
+  if (loops >= 1) return 4
+  return 5
+}
+
+export function pulseBpm(heartbeats10s: number): number {
+  return heartbeats10s * 6
+}
+
+/** Breaths a minute from a 30-second count. */
+export function breathBpm(breaths30s: number): number {
+  return breaths30s * 2
+}
+
+/** aSAM from a pulse: (bpm − 66) / 24, clamped. */
+export function arousalFromPulse(bpm: number): number {
+  return clamp((bpm - PULSE_MID_BPM) / PULSE_SPAN_BPM, -1, 1)
+}
+
+export function caffeineBoost(cups: number | undefined): number {
+  if (!cups || cups <= 0) return 0
+  return Math.min(CAFFEINE_MAX_BOOST, CAFFEINE_STEP * cups)
+}
+
 export function scaleFactors(answers: CheckInAnswers): ScaledFactors {
+  const w = WEATHER_TABLE[answers.weather]
+  const energy = answers.heartbeats10s ? arousalFromPulse(pulseBpm(answers.heartbeats10s)) : w.a
   return {
-    h: scaleAnswer(answers.mood, 1, 9),
-    aSAM: scaleAnswer(answers.energy, 1, 9),
-    ta: scaleAnswer(answers.tension, 0, 4),
-    ea: scaleAnswer(answers.vitality, 0, 4),
-    d: scaleAnswer(answers.control, 1, 5),
+    h: w.h,
+    aSAM: clamp(energy + caffeineBoost(answers.caffeine), -1, 1),
+    ta: scaleAnswer(Math.min(4, answers.tight.length), 0, 4),
+    ea: scaleAnswer(vitalityFromSleep(answers.sleepHours), 0, 4),
+    d: scaleAnswer(controlFromLoops(answers.openLoops), 1, 5),
   }
 }
 
@@ -95,6 +187,8 @@ export function quadrantOf(point: AffectPoint): Quadrant {
   if (point.valence >= 0) return point.arousal >= 0 ? 'excited' : 'calm'
   return point.arousal >= 0 ? 'tense' : 'fatigued'
 }
+
+export const usesHeadphones = (a: Pick<CheckInAnswers, 'listening'>) => a.listening === 'headphones'
 
 export function scoreCheckIn(answers: CheckInAnswers, now: Date = new Date()): CheckInResult {
   const factors = scaleFactors(answers)

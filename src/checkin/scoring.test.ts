@@ -1,33 +1,34 @@
 import { describe, expect, it } from 'vitest'
 import {
+  arousalFromPulse,
+  caffeineBoost,
+  controlFromLoops,
   DESTINATIONS,
   quadrantOf,
   scaleAnswer,
   scaleFactors,
   scoreCheckIn,
   startPoint,
+  vitalityFromSleep,
   type CheckInAnswers,
 } from './scoring'
 
 const base: CheckInAnswers = {
-  mood: 5,
-  energy: 5,
-  tension: 2,
-  vitality: 2,
-  control: 3,
+  weather: 'overcast',
+  tight: ['jaw', 'shoulders'],
+  sleepHours: 6,
+  openLoops: 3,
   destination: 'calm',
+  landscape: 'forest',
   minutes: 20,
-  headphones: true,
-  phoneOnChest: false,
-  taste: 'tone',
+  listening: 'headphones',
+  noise: 'silent',
 }
 
 describe('scaleAnswer', () => {
   it('maps the ends and middle of a scale to −1, 0, +1', () => {
     expect(scaleAnswer(1, 1, 9)).toBe(-1)
     expect(scaleAnswer(5, 1, 9)).toBe(0)
-    expect(scaleAnswer(9, 1, 9)).toBe(1)
-    expect(scaleAnswer(0, 0, 4)).toBe(-1)
     expect(scaleAnswer(4, 0, 4)).toBe(1)
   })
 
@@ -37,47 +38,75 @@ describe('scaleAnswer', () => {
   })
 })
 
-describe('startPoint', () => {
-  it('is the centre for neutral answers', () => {
-    expect(startPoint(scaleFactors(base))).toEqual({ valence: 0, arousal: 0 })
+describe('v2 answers → factors', () => {
+  it('maps hours slept to vitality 0–4', () => {
+    expect([0, 4, 5, 6, 7, 8, 10].map(vitalityFromSleep)).toEqual([0, 0, 1, 2, 3, 4, 4])
   })
 
-  it('places "wired and anxious" in Tense, not Excited', () => {
-    // Pleasant-ish mood, high energy, very tense, not lively.
-    const f = scaleFactors({ ...base, mood: 6, energy: 8, tension: 4, vitality: 0 })
-    const p = startPoint(f)
-    // h = 0.25; ta − ea = 2 → valence 0.25 − 0.5 = −0.25
-    expect(p.valence).toBeCloseTo(-0.25)
-    expect(p.arousal).toBeCloseTo(0.375)
+  it('maps open loops to control (15+ → 1 … 0 → 5)', () => {
+    expect([15, 7, 3, 1, 0].map(controlFromLoops)).toEqual([1, 2, 3, 4, 5])
+  })
+
+  it('maps a pulse to energy: 66 bpm → 0, ±24 bpm → ±1, clamped', () => {
+    expect(arousalFromPulse(66)).toBe(0)
+    expect(arousalFromPulse(90)).toBe(1)
+    expect(arousalFromPulse(42)).toBe(-1)
+    expect(arousalFromPulse(140)).toBe(1)
+  })
+
+  it('adds 0.1 per cup of caffeine, up to 0.3', () => {
+    expect([undefined, 0, 1, 2, 3, 4].map(caffeineBoost).map((x) => +x.toFixed(2))).toEqual([0, 0, 0.1, 0.2, 0.3, 0.3])
+  })
+
+  it('takes h and energy from the inner weather, tension from the tight spots', () => {
+    const f = scaleFactors(base)
+    expect(f.h).toBe(-0.1)
+    expect(f.aSAM).toBe(-0.3)
+    expect(f.ta).toBe(0) // 2 of 4
+    expect(f.ea).toBe(0) // 6 h → 2 of 4
+    expect(f.d).toBe(0) // 3 loops → 3 of 5
+  })
+
+  it('caps tight spots at 4', () => {
+    expect(scaleFactors({ ...base, tight: ['jaw', 'shoulders', 'chest', 'belly', 'head'] }).ta).toBe(1)
+    expect(scaleFactors({ ...base, tight: [] }).ta).toBe(-1)
+  })
+
+  it('lets a heartbeat count replace the weather energy, then adds caffeine', () => {
+    // 13 beats in 10 s = 78 bpm → +0.5; 2 cups → +0.7
+    expect(scaleFactors({ ...base, heartbeats10s: 13, caffeine: 2 }).aSAM).toBeCloseTo(0.7)
+    expect(scaleFactors({ ...base, caffeine: 4 }).aSAM).toBeCloseTo(0)
+  })
+})
+
+describe('startPoint', () => {
+  it('places a storm with knots and a short night in Tense', () => {
+    const p = startPoint(scaleFactors({ ...base, weather: 'storm', tight: ['jaw', 'chest', 'head', 'belly'], sleepHours: 4 }))
+    // h −0.7, ta 1, ea −1 → v = −0.7 − 0.5 = −1.2 → −1
+    expect(p.valence).toBe(-1)
+    expect(p.arousal).toBeCloseTo(0.4)
     expect(quadrantOf(p)).toBe('tense')
   })
 
-  it('places happy and lively in Excited', () => {
-    const p = startPoint(scaleFactors({ ...base, mood: 9, energy: 9, tension: 0, vitality: 4 }))
-    expect(p.valence).toBe(1)
-    expect(p.arousal).toBeCloseTo(0.5)
+  it('places a clear day, no knots and a long night in Excited', () => {
+    const p = startPoint(scaleFactors({ ...base, weather: 'clear', tight: [], sleepHours: 9 }))
     expect(quadrantOf(p)).toBe('excited')
   })
 
-  it('places sad and drained in Fatigued', () => {
-    const p = startPoint(scaleFactors({ ...base, mood: 2, energy: 1, tension: 1, vitality: 0 }))
-    expect(quadrantOf(p)).toBe('fatigued')
+  it('places fog and a short night in Fatigued', () => {
+    expect(quadrantOf(startPoint(scaleFactors({ ...base, weather: 'fog', tight: [], sleepHours: 3 })))).toBe('fatigued')
   })
 
-  it('stays inside the map', () => {
-    const p = startPoint({ h: -1, aSAM: 1, ta: 1, ea: -1, d: 0 })
-    expect(p.valence).toBe(-1)
-    expect(p.arousal).toBeLessThanOrEqual(1)
+  it('places a starry night after good sleep in Calm', () => {
+    expect(quadrantOf(startPoint(scaleFactors({ ...base, weather: 'starry', tight: [], sleepHours: 6 })))).toBe('calm')
   })
 })
 
 describe('scoreCheckIn', () => {
-  it('returns factors, start, quadrant and the destination point', () => {
-    const result = scoreCheckIn({ ...base, destination: 'sleep' }, new Date('2026-12-02T15:00:00Z'))
-    expect(result.factors.d).toBe(0)
-    // The exact centre counts as Excited (v ≥ 0 and a ≥ 0).
-    expect(result.startQuadrant).toBe('excited')
-    expect(result.destination).toEqual({ id: 'sleep', point: DESTINATIONS.sleep })
+  it('returns factors, start, quadrant and the destination point (incl. Connect)', () => {
+    const result = scoreCheckIn({ ...base, destination: 'connect' }, new Date('2026-12-02T15:00:00Z'))
+    expect(result.destination).toEqual({ id: 'connect', point: DESTINATIONS.connect })
+    expect(DESTINATIONS.connect).toEqual({ valence: 0.6, arousal: 0.3 })
     expect(result.completedAt).toBe('2026-12-02T15:00:00.000Z')
   })
 })

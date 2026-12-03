@@ -1,30 +1,36 @@
 import { describe, expect, it } from 'vitest'
-import { compareRecheck, twoItemPoint } from './recheck'
+import { compareRecheck, isRecheckAnswers, weatherPoint } from './recheck'
 import type { CheckInAnswers } from './scoring'
 
 const before: CheckInAnswers = {
-  mood: 4,
-  energy: 8,
-  tension: 4,
-  vitality: 0,
-  control: 2,
+  weather: 'storm',
+  tight: ['jaw', 'shoulders', 'chest'],
+  sleepHours: 6,
+  openLoops: 7,
   destination: 'calm',
+  landscape: 'forest',
   minutes: 1,
-  headphones: false,
-  phoneOnChest: false,
-  taste: 'tone',
+  listening: 'speaker',
+  noise: 'silent',
 }
 
 describe('re-check', () => {
-  it('maps mood and energy to a two-item point', () => {
-    expect(twoItemPoint({ mood: 5, energy: 9 })).toEqual({ valence: 0, arousal: 1 })
+  it("maps the inner weather to the weather's own point", () => {
+    expect(weatherPoint('storm')).toEqual({ valence: -0.7, arousal: 0.8 })
   })
 
-  it('reports the change in mood and energy', () => {
-    const r = compareRecheck(before, { mood: 6, energy: 5 })
-    expect(r.deltaMood).toBe(2)
-    expect(r.deltaEnergy).toBe(-3)
-    expect(r.beforePoint).toEqual({ valence: -0.25, arousal: 0.75 })
-    expect(r.afterPoint).toEqual({ valence: 0.25, arousal: 0 })
+  it('reports storm → clear, 3 knots → 1', () => {
+    const r = compareRecheck(before, { weather: 'clear', tight: ['jaw'] })
+    expect(r.before).toEqual({ weather: 'storm', tight: ['jaw', 'shoulders', 'chest'] })
+    expect(r.deltaKnots).toBe(-2)
+    expect(r.deltaMood).toBeCloseTo(1.5)
+    expect(r.afterPoint).toEqual({ valence: 0.8, arousal: 0.2 })
+  })
+
+  it('validates stored answers', () => {
+    expect(isRecheckAnswers({ weather: 'fog', tight: [] })).toBe(true)
+    expect(isRecheckAnswers({ weather: 'hail', tight: [] })).toBe(false)
+    expect(isRecheckAnswers({ weather: 'fog', tight: ['knee'] })).toBe(false)
+    expect(isRecheckAnswers({ mood: 5, energy: 5 })).toBe(false)
   })
 })

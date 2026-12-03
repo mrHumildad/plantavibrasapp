@@ -48,12 +48,18 @@ export function createTripPlan(options: {
   minutes: number
   /** Scaled control d, −1…+1. */
   control: number
+  /** More meet on top of the control's (e.g. lots of caffeine before Sleep). */
+  extraMeet?: number
+  /** Arrive share instead of 20 % (frequent practitioners: 30 %). */
+  arriveFraction?: number
+  /** Force the gentler curve. */
+  gentle?: boolean
 }): TripPlan {
   const durationSeconds = Math.max(1, options.minutes * 60)
   const lowControl = Math.max(0, -clamp(options.control, -1, 1))
-  const meet = MEET_FRACTION + LOW_CONTROL_EXTRA_MEET * lowControl
-  const arrive = ARRIVE_FRACTION
-  const glide = 1 - meet - arrive
+  const meet = MEET_FRACTION + LOW_CONTROL_EXTRA_MEET * lowControl + clamp(options.extraMeet ?? 0, 0, 0.2)
+  const arrive = clamp(options.arriveFraction ?? ARRIVE_FRACTION, 0.1, 0.4)
+  const glide = Math.max(0, 1 - meet - arrive)
   return {
     start: { ...options.start },
     destination: { ...options.destination },
@@ -61,7 +67,7 @@ export function createTripPlan(options: {
     meetSeconds: durationSeconds * meet,
     glideSeconds: durationSeconds * glide,
     arriveSeconds: durationSeconds * arrive,
-    gentle: lowControl > 0,
+    gentle: lowControl > 0 || Boolean(options.gentle),
   }
 }
 

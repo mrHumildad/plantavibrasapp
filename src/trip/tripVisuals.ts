@@ -18,6 +18,7 @@ import type { NoteEvent } from '../audio/layers/padLayer'
 import { mulberry32 } from '../scape/random'
 import {
   createRateLimiter,
+  MAX_EVENTS_PER_SECOND,
   lineX,
   mixHex,
   parseHex,
@@ -47,7 +48,8 @@ interface Drop {
 
 export interface TripVisuals {
   setParams(v: VisualParams, mix: number): void
-  setColors(from: string, to: string, ink: string): void
+  /** `to2`: B's second colour; B planets blend to → to2 from low to high notes. */
+  setColors(from: string, to: string, ink: string, to2?: string): void
   setPlaying(playing: boolean): void
   note(e: NoteEvent): void
   resize(): void
@@ -57,15 +59,29 @@ export interface TripVisuals {
 const MAX_PLANETS = 60
 const MAX_LINES = 24
 
-export function createTripVisuals(canvas: HTMLCanvasElement, options: { reducedMotion: boolean; seed: number }): TripVisuals {
+export interface TripVisualsOptions {
+  reducedMotion: boolean
+  seed: number
+  /** New planets per second, at most 3 (safety cap). */
+  maxEventsPerSecond?: number
+  /** Highest aura glow, 0…1. */
+  glowCap?: number
+  /** Still points of light instead of falling rain (night sky). */
+  stars?: boolean
+}
+
+export function createTripVisuals(canvas: HTMLCanvasElement, options: TripVisualsOptions): TripVisuals {
   const ctx = canvas.getContext('2d')
   const rng = mulberry32(options.seed)
-  const allow = createRateLimiter()
+  const allow = createRateLimiter(Math.min(MAX_EVENTS_PER_SECOND, options.maxEventsPerSecond ?? MAX_EVENTS_PER_SECOND))
+  const glowCap = Math.min(1, Math.max(0, options.glowCap ?? 1))
+  const stars = Boolean(options.stars)
   const motion = options.reducedMotion ? 0.35 : 1
   let params: VisualParams | null = null
   let mix = 0
   let from: [number, number, number] = [80, 128, 142]
   let to: [number, number, number] = [184, 254, 30]
+  let to2: [number, number, number] = to
   let ink: [number, number, number] = [240, 244, 237]
   let playing = false
   let activity = 0 // eases 0↔1 with play/pause
@@ -110,7 +126,7 @@ export function createTripVisuals(canvas: HTMLCanvasElement, options: { reducedM
     if (params) {
       const [r, g, b] = mixHex(rgbHex(from), rgbHex(to), mix)
       const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, side * 0.9)
-      glow.addColorStop(0, `rgba(${r},${g},${b},${0.22 * params.glow * (0.4 + 0.6 * activity)})`)
+      glow.addColorStop(0, `rgba(${r},${g},${b},${0.22 * Math.min(glowCap, params.glow) * (0.4 + 0.6 * activity)})`)
       glow.addColorStop(1, 'rgba(0,0,0,0)')
       ctx.fillStyle = glow
       ctx.fillRect(0, 0, width, height)
@@ -155,8 +171,15 @@ export function createTripVisuals(canvas: HTMLCanvasElement, options: { reducedM
       ctx.fill()
     }
 
+    // Night sky: still points instead of rain.
+    if (params && stars) {
+      syncDrops()
+      ctx.fillStyle = `rgba(${ink[0]},${ink[1]},${ink[2]},${0.25 + 0.35 * activity})`
+      for (const d of drops) ctx.fillRect(d.x * width, d.y * height, 1.5, 1.5)
+    }
+
     // Rain.
-    if (params) {
+    if (params && !stars) {
       syncDrops()
       const speed = params.rainSpeed * motion * (0.25 + 0.75 * activity)
       const len = params.rainLength * height
@@ -193,9 +216,10 @@ export function createTripVisuals(canvas: HTMLCanvasElement, options: { reducedM
       params = v
       mix = k
     },
-    setColors(fromHex, toHex, inkHex) {
+    setColors(fromHex, toHex, inkHex, to2Hex) {
       from = parseHex(fromHex)
       to = parseHex(toHex)
+      to2 = to2Hex ? parseHex(to2Hex) : to
       ink = parseHex(inkHex)
     },
     setPlaying(p) {
@@ -207,7 +231,7 @@ export function createTripVisuals(canvas: HTMLCanvasElement, options: { reducedM
       // Safety: ≤ 3 new elements per second, whatever the pad does.
       if (!allow(now)) return
       const spec = planetFromNote(e, params)
-      planets.push({ ...spec, born: now, rgb: e.layer === 'a' ? from : to })
+      planets.push({ ...spec, born: now, rgb: e.layer === 'a' ? from : mixHex(rgbHex(to), rgbHex(to2), (spec.lightness - 0.35) / 0.5) })
       if (planets.length > MAX_PLANETS) planets.shift()
       lines.push({
         born: now,

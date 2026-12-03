@@ -1,30 +1,68 @@
-import { useRef, useState } from 'react'
-import { QUESTIONS, type ScaleId } from '../checkin/questions'
-import { scoreCheckIn, type CheckInAnswers, type CheckInResult, type SoundTaste } from '../checkin/scoring'
-import { QuestionScale } from '../components/QuestionScale'
+import { useEffect, useRef, useState } from 'react'
+import {
+  CAFFEINE_OPTIONS,
+  LISTENING_LABEL,
+  NOISE_LABEL,
+  PRACTICE_OPTIONS,
+  QUESTIONS,
+  SCREEN_HOUR_OPTIONS,
+  SLEEP_SOUND_LABEL,
+  type ChoiceOption,
+  type ChoiceQuestion,
+  type Question,
+} from '../checkin/questions'
+import { PLANTS_MAX, SLEEP_SOUNDS, type Profile, type SleepSound } from '../checkin/profile'
+import {
+  LISTENINGS,
+  NOISES,
+  breathBpm,
+  pulseBpm,
+  scoreCheckIn,
+  type BodySpot,
+  type CheckInAnswers,
+  type CheckInResult,
+  type Listening,
+  type Noise,
+} from '../checkin/scoring'
+import { suggestsChest, suggestsRest } from '../scape/personalize'
 
 interface CheckInScreenProps {
-  onDone: (result: CheckInResult) => void
+  /** First check-in on this device: ask the profile questions too. */
+  askProfile: boolean
+  onDone: (result: CheckInResult, profile: Profile | null) => void
 }
 
 type Draft = Partial<CheckInAnswers>
 
 const ADVANCE_MS = 280
 
-/** Eight questions, one per screen, no scrolling. Taps advance on their own. */
-export function CheckInScreen({ onDone }: CheckInScreenProps) {
+/**
+ * Questions v2, one per screen, no scrolling. Single choices advance on their
+ * own; multi-choice and optional screens have a Next button.
+ */
+export function CheckInScreen({ askProfile, onDone }: CheckInScreenProps) {
+  const questions = QUESTIONS.filter((q) => q.kind !== 'profile' || askProfile)
   const [index, setIndex] = useState(0)
-  const [draft, setDraft] = useState<Draft>({ phoneOnChest: false, taste: 'tone' })
+  const [draft, setDraft] = useState<Draft>({ tight: [] })
+  const [profile, setProfile] = useState<Profile>({})
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const question = QUESTIONS[index]
-  const last = index === QUESTIONS.length - 1
+  const question = questions[index]
+  const last = index === questions.length - 1
+
+  useEffect(() => () => {
+    if (advanceTimer.current) clearTimeout(advanceTimer.current)
+  }, [])
+
+  function next() {
+    if (advanceTimer.current) clearTimeout(advanceTimer.current)
+    setIndex((i) => Math.min(i + 1, questions.length - 1))
+  }
 
   function set<K extends keyof CheckInAnswers>(key: K, value: CheckInAnswers[K], advance = true) {
-    const next = { ...draft, [key]: value }
-    setDraft(next)
+    setDraft((d) => ({ ...d, [key]: value }))
     if (!advance) return
     if (advanceTimer.current) clearTimeout(advanceTimer.current)
-    advanceTimer.current = setTimeout(() => setIndex((i) => Math.min(i + 1, QUESTIONS.length - 1)), ADVANCE_MS)
+    advanceTimer.current = setTimeout(next, ADVANCE_MS)
   }
 
   function back() {
@@ -32,27 +70,34 @@ export function CheckInScreen({ onDone }: CheckInScreenProps) {
     setIndex((i) => Math.max(0, i - 1))
   }
 
+  const complete =
+    draft.weather !== undefined &&
+    draft.tight !== undefined &&
+    draft.sleepHours !== undefined &&
+    draft.openLoops !== undefined &&
+    draft.destination !== undefined &&
+    draft.landscape !== undefined &&
+    draft.minutes !== undefined &&
+    draft.listening !== undefined &&
+    draft.noise !== undefined
+
   function finish() {
-    const d = draft
-    if (
-      d.mood === undefined || d.energy === undefined || d.tension === undefined ||
-      d.vitality === undefined || d.control === undefined || d.destination === undefined ||
-      d.minutes === undefined || d.headphones === undefined
-    ) {
-      return
+    if (!complete) return
+    const answers: CheckInAnswers = {
+      weather: draft.weather!,
+      tight: draft.tight!,
+      sleepHours: draft.sleepHours!,
+      openLoops: draft.openLoops!,
+      destination: draft.destination!,
+      landscape: draft.landscape!,
+      minutes: draft.minutes!,
+      listening: draft.listening!,
+      noise: draft.noise!,
     }
-    onDone(scoreCheckIn({
-      mood: d.mood,
-      energy: d.energy,
-      tension: d.tension,
-      vitality: d.vitality,
-      control: d.control,
-      destination: d.destination,
-      minutes: d.minutes,
-      headphones: d.headphones,
-      phoneOnChest: d.phoneOnChest ?? false,
-      taste: d.taste ?? 'tone',
-    }))
+    if (draft.heartbeats10s) answers.heartbeats10s = draft.heartbeats10s
+    if (draft.breaths30s) answers.breaths30s = draft.breaths30s
+    if (draft.caffeine !== undefined) answers.caffeine = draft.caffeine
+    onDone(scoreCheckIn(answers), askProfile ? profile : null)
   }
 
   return (
@@ -62,95 +107,262 @@ export function CheckInScreen({ onDone }: CheckInScreenProps) {
           Back
         </button>
         <span className="pv-label">
-          {index + 1} / {QUESTIONS.length}
+          {index + 1} / {questions.length}
         </span>
       </div>
       <div className="checkin-progress" aria-hidden="true">
-        <span style={{ width: `${((index + 1) / QUESTIONS.length) * 100}%` }} />
+        <span style={{ width: `${((index + 1) / questions.length) * 100}%` }} />
       </div>
 
       <h1 id="q-title" className="checkin-title">
         {question.title}
       </h1>
 
-      {question.kind === 'scale' && (
-        <QuestionScale
-          key={question.id}
-          name={question.title}
-          min={question.min}
-          max={question.max}
-          low={question.low}
-          high={question.high}
-          value={(draft[question.id as ScaleId] as number | undefined) ?? null}
-          onChange={(v) => set(question.id, v)}
-        />
-      )}
+      <QuestionBody question={question} draft={draft} set={set} profile={profile} setProfile={setProfile} />
 
-      {question.kind === 'destination' && (
-        <div className="choice-list" role="radiogroup" aria-labelledby="q-title">
-          {question.options.map((o) => (
-            <button
-              key={o.value}
-              type="button"
-              role="radio"
-              aria-checked={draft.destination === o.value}
-              className={`choice${draft.destination === o.value ? ' is-on' : ''}`}
-              onClick={() => set('destination', o.value)}
-            >
-              <span className="choice-label">{o.label}</span>
-              {o.hint && <span className="choice-hint">{o.hint}</span>}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {question.kind === 'minutes' && (
-        <div className="choice-grid" role="radiogroup" aria-labelledby="q-title">
-          {question.options.map((o) => (
-            <button
-              key={o.value}
-              type="button"
-              role="radio"
-              aria-checked={draft.minutes === o.value}
-              className={`choice${draft.minutes === o.value ? ' is-on' : ''}`}
-              onClick={() => set('minutes', o.value)}
-            >
-              <span className="choice-label">{o.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {question.kind === 'setting' && (
-        <div className="setting">
-          <Toggle
-            label="Headphones on?"
-            options={[{ v: true, l: 'Yes' }, { v: false, l: 'No' }]}
-            value={draft.headphones}
-            onChange={(v) => set('headphones', v, false)}
-          />
-          <Toggle
-            label="Can the phone rest on your chest?"
-            options={[{ v: true, l: 'Yes' }, { v: false, l: 'No' }]}
-            value={draft.phoneOnChest}
-            onChange={(v) => set('phoneOnChest', v, false)}
-          />
-          <Toggle<SoundTaste>
-            label="Sound"
-            options={[{ v: 'tone', l: 'Pure tone' }, { v: 'music', l: 'Music' }, { v: 'rain', l: 'Rain' }]}
-            value={draft.taste}
-            onChange={(v) => set('taste', v, false)}
-          />
-          <p className="pv-small">Music and rain arrive in a later step; pure tone plays for now.</p>
-        </div>
+      {(question.kind === 'tight' || question.kind === 'body' || question.kind === 'profile') && !last && (
+        <button type="button" className="pv-primary checkin-done" onClick={next}>
+          {question.kind === 'tight' && draft.tight?.length === 0 ? 'Nowhere' : isEmptyOptional(question, draft, profile) ? 'Skip' : 'Next'}
+        </button>
       )}
 
       {last && (
-        <button type="button" className="pv-primary checkin-done" disabled={draft.headphones === undefined} onClick={finish}>
+        <button type="button" className="pv-primary checkin-done" disabled={!complete} onClick={finish}>
           See my route
         </button>
       )}
     </main>
+  )
+}
+
+function isEmptyOptional(q: Question, d: Draft, p: Profile) {
+  if (q.kind === 'body') return !d.heartbeats10s && !d.breaths30s && d.caffeine === undefined
+  if (q.kind === 'profile') return Object.keys(p).length === 0
+  return false
+}
+
+interface BodyProps {
+  question: Question
+  draft: Draft
+  set: <K extends keyof CheckInAnswers>(key: K, value: CheckInAnswers[K], advance?: boolean) => void
+  profile: Profile
+  setProfile: (p: Profile) => void
+}
+
+function QuestionBody({ question, draft, set, profile, setProfile }: BodyProps) {
+  switch (question.kind) {
+    case 'choice':
+      return <ChoiceBody question={question} draft={draft} set={set} />
+    case 'tight': {
+      const tight = draft.tight ?? []
+      const toggle = (spot: BodySpot) =>
+        set('tight', tight.includes(spot) ? tight.filter((s) => s !== spot) : [...tight, spot], false)
+      return (
+        <>
+          <p className="pv-small">Tap all that apply.</p>
+          <div className="choice-grid" role="group" aria-labelledby="q-title">
+            {question.options.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                aria-pressed={tight.includes(o.value)}
+                className={`choice${tight.includes(o.value) ? ' is-on' : ''}`}
+                onClick={() => toggle(o.value)}
+              >
+                <span className="choice-label">{o.label}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )
+    }
+    case 'body':
+      return (
+        <div className="setting">
+          <CountItem
+            label="Hand on your chest: count heartbeats for 10 s"
+            seconds={10}
+            max={40}
+            value={draft.heartbeats10s}
+            onChange={(v) => set('heartbeats10s', v, false)}
+            result={(n) => `${pulseBpm(n)} a minute`}
+          />
+          <CountItem
+            label="Count your breaths for 30 s"
+            seconds={30}
+            max={30}
+            value={draft.breaths30s}
+            onChange={(v) => set('breaths30s', v, false)}
+            result={(n) => `${breathBpm(n)} a minute`}
+          />
+          <Toggle
+            label="Coffees, teas or mate so far?"
+            options={CAFFEINE_OPTIONS.map((o) => ({ v: o.value, l: o.label }))}
+            value={draft.caffeine}
+            onChange={(v) => set('caffeine', v, false)}
+          />
+          <p className="pv-small">Each one can be skipped. Counts stay on this phone.</p>
+        </div>
+      )
+    case 'profile':
+      return (
+        <div className="setting">
+          <Toggle
+            label="Spiritual practices a year"
+            options={PRACTICE_OPTIONS.map((o) => ({ v: o.value, l: o.label }))}
+            value={profile.practicesPerYear}
+            onChange={(v) => setProfile({ ...profile, practicesPerYear: v as Profile['practicesPerYear'] })}
+          />
+          <Toggle<SleepSound>
+            label="What would you fall asleep to?"
+            options={SLEEP_SOUNDS.map((s) => ({ v: s, l: SLEEP_SOUND_LABEL[s] }))}
+            value={profile.fallAsleepTo}
+            onChange={(v) => setProfile({ ...profile, fallAsleepTo: v })}
+          />
+          <Toggle
+            label="Screen hours a day"
+            options={SCREEN_HOUR_OPTIONS.map((o) => ({ v: o.value, l: o.label }))}
+            value={profile.screenHours}
+            onChange={(v) => setProfile({ ...profile, screenHours: v })}
+          />
+          <Stepper
+            label="How many plants live with you?"
+            max={PLANTS_MAX}
+            value={profile.plants}
+            onChange={(v) => setProfile({ ...profile, plants: v })}
+          />
+          <p className="pv-small">Asked once, kept on this phone.</p>
+        </div>
+      )
+    case 'setting': {
+      const chest = draft.tight ? suggestsChest({ tight: draft.tight }) : false
+      return (
+        <div className="setting">
+          <Toggle<Listening>
+            label="Listening with"
+            options={LISTENINGS.map((l) => ({ v: l, l: LISTENING_LABEL[l] }))}
+            value={draft.listening}
+            onChange={(v) => set('listening', v, false)}
+          />
+          {chest && draft.listening !== 'chest' && (
+            <p className="pv-small">Your chest or belly is tight: resting the phone on your chest may help.</p>
+          )}
+          <Toggle<Noise>
+            label="Noise around you"
+            options={NOISES.map((n) => ({ v: n, l: NOISE_LABEL[n] }))}
+            value={draft.noise}
+            onChange={(v) => set('noise', v, false)}
+          />
+        </div>
+      )
+    }
+  }
+}
+
+function ChoiceBody({ question, draft, set }: { question: ChoiceQuestion; draft: Draft; set: BodyProps['set'] }) {
+  const rest = question.id === 'destination' && draft.sleepHours !== undefined && suggestsRest({ sleepHours: draft.sleepHours })
+  const current = draft[question.id]
+  return (
+    <>
+      {rest && <p className="pv-small">A short night: the Shore or the Cave may suit.</p>}
+      <div
+        className={question.layout === 'list' ? 'choice-list' : `choice-grid${question.options.length > 7 ? ' choice-grid--dense' : ''}`}
+        role="radiogroup"
+        aria-labelledby="q-title"
+      >
+        {(question.options as ChoiceOption<CheckInAnswers[typeof question.id]>[]).map((o) => {
+          const suggested = rest && (o.value === 'calm' || o.value === 'sleep')
+          return (
+            <button
+              key={String(o.value)}
+              type="button"
+              role="radio"
+              aria-checked={current === o.value}
+              className={`choice${current === o.value ? ' is-on' : ''}${suggested ? ' is-suggested' : ''}`}
+              onClick={() => set(question.id, o.value as never)}
+            >
+              <span className="choice-label">{o.label}</span>
+              {o.hint && <span className="choice-hint">{o.hint}</span>}
+            </button>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+interface CountItemProps {
+  label: string
+  seconds: number
+  max: number
+  value: number | undefined
+  onChange: (value: number | undefined) => void
+  result: (n: number) => string
+}
+
+/** A timed count: start the timer, count, then enter the number. */
+function CountItem({ label, seconds, max, value, onChange, result }: CountItemProps) {
+  const [left, setLeft] = useState<number | null>(null)
+  useEffect(() => {
+    if (left === null || left <= 0) return
+    const t = setTimeout(() => setLeft(left - 1), 1000)
+    return () => clearTimeout(t)
+  }, [left])
+  const running = left !== null && left > 0
+
+  return (
+    <div className="toggle">
+      <span className="toggle-label">{label}</span>
+      <div className="toggle-row">
+        <button type="button" className="pv-quiet" disabled={running} onClick={() => setLeft(seconds)}>
+          {running ? `${left} s…` : left === 0 ? 'Again' : `Start ${seconds} s`}
+        </button>
+        <Stepper label="Count" max={max} value={value} onChange={onChange} compact />
+      </div>
+      {value ? <span className="pv-small">{result(value)}</span> : null}
+    </div>
+  )
+}
+
+interface StepperProps {
+  label: string
+  max: number
+  value: number | undefined
+  onChange: (value: number | undefined) => void
+  compact?: boolean
+}
+
+function Stepper({ label, max, value, onChange, compact }: StepperProps) {
+  const control = (
+    <span className="stepper">
+      <button type="button" className="pv-quiet" aria-label={`${label}: less`} onClick={() => onChange(value ? value - 1 || undefined : undefined)}>
+        −
+      </button>
+      <input
+        className="pv-num stepper-value"
+        type="number"
+        inputMode="numeric"
+        min={0}
+        max={max}
+        aria-label={label}
+        value={value ?? ''}
+        placeholder="–"
+        onChange={(e) => {
+          const n = Math.round(Number(e.target.value))
+          onChange(e.target.value === '' || !Number.isFinite(n) ? undefined : Math.min(max, Math.max(0, n)))
+        }}
+      />
+      <button type="button" className="pv-quiet" aria-label={`${label}: more`} onClick={() => onChange(Math.min(max, (value ?? 0) + 1))}>
+        +
+      </button>
+    </span>
+  )
+  if (compact) return control
+  return (
+    <div className="toggle">
+      <span className="toggle-label">{label}</span>
+      <div className="toggle-row">{control}</div>
+    </div>
   )
 }
 
@@ -161,7 +373,7 @@ interface ToggleProps<T> {
   onChange: (value: T) => void
 }
 
-function Toggle<T extends string | boolean>({ label, options, value, onChange }: ToggleProps<T>) {
+function Toggle<T extends string | number | boolean>({ label, options, value, onChange }: ToggleProps<T>) {
   return (
     <div className="toggle" role="radiogroup" aria-label={label}>
       <span className="toggle-label">{label}</span>

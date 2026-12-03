@@ -12,6 +12,8 @@ interface TripCanvasProps {
   to: Quadrant
   playing: boolean
   seed: number
+  /** Questions v2: B palette (colour tokens), glow cap, planet rate, stars. */
+  look?: { palette: [string, string]; glowCap: number; maxEventsPerSecond: number; stars: boolean }
   subscribeNotes: (listener: (e: NoteEvent) => void) => () => void
 }
 
@@ -29,7 +31,7 @@ function token(name: string, fallback: string) {
 }
 
 /** Full-bleed canvas behind the trip screen, driven by the sound. */
-export function TripCanvas({ scape, mix, from, to, playing, seed, subscribeNotes }: TripCanvasProps) {
+export function TripCanvas({ scape, mix, from, to, playing, seed, look, subscribeNotes }: TripCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const visualsRef = useRef<TripVisuals | null>(null)
 
@@ -37,7 +39,13 @@ export function TripCanvas({ scape, mix, from, to, playing, seed, subscribeNotes
     const canvas = canvasRef.current
     if (!canvas) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const visuals = createTripVisuals(canvas, { reducedMotion: reduced, seed })
+    const visuals = createTripVisuals(canvas, {
+      reducedMotion: reduced,
+      seed,
+      glowCap: look?.glowCap,
+      maxEventsPerSecond: look?.maxEventsPerSecond,
+      stars: look?.stars,
+    })
     visualsRef.current = visuals
     const ro = new ResizeObserver(() => visuals.resize())
     ro.observe(canvas)
@@ -48,14 +56,16 @@ export function TripCanvas({ scape, mix, from, to, playing, seed, subscribeNotes
       visuals.dispose()
       visualsRef.current = null
     }
-  }, [seed, subscribeNotes])
+  }, [seed, subscribeNotes, look?.glowCap, look?.maxEventsPerSecond, look?.stars])
 
   // Colours follow the theme (Night / Day) and the two quadrants.
   useEffect(() => {
+    const ink = token('--ink', '#f0f4ed')
     visualsRef.current?.setColors(
       token(TOKEN[from], '#50808e'),
-      token(TOKEN[to], '#b8fe1e'),
-      token('--ink', '#f0f4ed'),
+      look ? token(look.palette[0], '#b8fe1e') : token(TOKEN[to], '#b8fe1e'),
+      ink,
+      look ? token(look.palette[1], ink) : undefined,
     )
   })
 

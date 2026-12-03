@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest'
+import { scoreCheckIn, type CheckInAnswers } from '../checkin/scoring'
+import {
+  addCheckIn,
+  addTrip,
+  clearHistory,
+  deleteEntry,
+  HISTORY_KEY,
+  HISTORY_MAX_ENTRIES,
+  loadHistory,
+  moodChanges,
+  resultOf,
+  setLastTripAfter,
+} from './history'
+
+function memoryStore() {
+  const data = new Map<string, string>()
+  return {
+    data,
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => void data.set(k, v),
+    removeItem: (k: string) => void data.delete(k),
+  }
+}
+
+const answers: CheckInAnswers = {
+  weather: 'storm',
+  tight: ['jaw', 'chest', 'head'],
+  sleepHours: 5,
+  openLoops: 7,
+  destination: 'sleep',
+  landscape: 'sea',
+  minutes: 10,
+  listening: 'speaker',
+  noise: 'murmur',
+  breaths30s: 8,
+}
+
+const at = (iso: string) => scoreCheckIn(answers, new Date(iso))
+
+describe('history', () => {
+  it('starts empty', () => {
+    expect(loadHistory(memoryStore())).toEqual([])
+  })
+
+  it('keeps check-ins newest first and re-scores them', () => {
+    const store = memoryStore()
+    let h = addCheckIn([], at('2026-12-01T10:00:00.000Z'), store)
+    h = addCheckIn(h, scoreCheckIn({ ...answers, destination: 'calm' }, new Date('2026-12-02T10:00:00.000Z')), store)
+    const loaded = loadHistory(store)
+    expect(loaded).toEqual(h)
+    expect(loaded.map((e) => e.answers.destination)).toEqual(['calm', 'sleep'])
+    expect(resultOf(loaded[1])).toEqual(at('2026-12-01T10:00:00.000Z'))
+  })
+
+  it('records trips and the re-check on the latest trip only', () => {
+    const store = memoryStore()
+    const id = '2026-12-01T10:00:00.000Z'
+    let h = addCheckIn([], at(id), store)
+    h = addTrip(h, id, new Date('2026-12-01T10:20:00.000Z'), store)
+    h = addTrip(h, id, new Date('2026-12-02T09:00:00.000Z'), store)
+    h = setLastTripAfter(h, id, { weather: 'clear', tight: ['jaw'] }, store)
+    const [entry] = loadHistory(store)
+    expect(entry.trips).toEqual([
+      { at: '2026-12-01T10:20:00.000Z' },
+      { at: '2026-12-02T09:00:00.000Z', after: { weather: 'clear', tight: ['jaw'] } },
+    ])
+    expect(moodChanges(h)).toEqual([
+      {
+        at: '2026-12-02T09:00:00.000Z',
+        before: { weather: 'storm', tight: ['jaw', 'chest', 'head'] },
+        after: { weather: 'clear', tight: ['jaw'] },
+      },
+    ])
+  })
+
+  it('ignores a re-check with no trip', () => {
+    const id = '2026-12-01T10:00:00.000Z'
+    const h = setLastTripAfter(addCheckIn([], at(id), memoryStore()), id, { weather: 'clear', tight: [] }, memoryStore())
+    expect(h[0].trips).toEqual([])
+  })
+
+  it('deletes one entry or everything', () => {
+    const store = memoryStore()
+    let h = addCheckIn([], at('2026-12-01T10:00:00.000Z'), store)
+    h = addCheckIn(h, at('2026-12-02T10:00:00.000Z'), store)
+    h = deleteEntry(h, '2026-12-01T10:00:00.000Z', store)
+    expect(loadHistory(store).map((e) => e.id)).toEqual(['2026-12-02T10:00:00.000Z'])
+    expect(clearHistory(store)).toEqual([])
+    expect(store.data.has(HISTORY_KEY)).toBe(false)
+  })
+
+  it('caps the number of entries', () => {
+    const store = memoryStore()
+    let h: ReturnType<typeof loadHistory> = []
+    for (let i = 0; i < HISTORY_MAX_ENTRIES + 5; i++) h = addCheckIn(h, at(new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString()), store)
+    expect(loadHistory(store)).toHaveLength(HISTORY_MAX_ENTRIES)
+    expect(loadHistory(store)[0].id).toBe(new Date(Date.UTC(2026, 0, 1, 0, HISTORY_MAX_ENTRIES + 4)).toISOString())
+  })
+
+  it('drops v1 history (mood/energy scales cannot be re-scored)', () => {
+    const store = memoryStore()
+    store.setItem(HISTORY_KEY, JSON.stringify({ version: 1, entries: [{ id: '2026-12-01T10:00:00.000Z', answers: { mood: 3 }, trips: [] }] }))
+    expect(loadHistory(store)).toEqual([])
+  })
+
+  it('skips corrupt or out-of-range data', () => {
+    const store = memoryStore()
+    store.setItem(HISTORY_KEY, '{oops')
+    expect(loadHistory(store)).toEqual([])
+    store.setItem(HISTORY_KEY, JSON.stringify({ version: 0, entries: [] }))
+    expect(loadHistory(store)).toEqual([])
+    store.setItem(
+      HISTORY_KEY,
+      JSON.stringify({
+        version: 2,
+        entries: [
+          { id: '2026-12-01T10:00:00.000Z', answers: { ...answers, sleepHours: 12 }, trips: [] },
+          { id: '2026-12-01T11:00:00.000Z', answers: { ...answers, tight: ['jaw', 'jaw'] }, trips: [] },
+          { id: '2026-12-01T12:00:00.000Z', answers: { ...answers, landscape: 'moon' }, trips: [] },
+          { id: 'not a date', answers, trips: [] },
+          {
+            id: '2026-12-02T10:00:00.000Z',
+            answers,
+            trips: [{ at: 'x' }, { at: '2026-12-02T10:30:00.000Z', after: { weather: 'hail', tight: [] } }],
+          },
+        ],
+      }),
+    )
+    expect(loadHistory(store)).toEqual([
+      { id: '2026-12-02T10:00:00.000Z', answers, trips: [{ at: '2026-12-02T10:30:00.000Z' }] },
+    ])
+  })
+})

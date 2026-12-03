@@ -19,6 +19,8 @@ import { ease, type TripPlan } from '../trip/tripPlan'
 export const PACER_START_BPM = 12
 /** Resonance breathing, ~0.1 Hz. */
 export const PACER_TARGET_BPM = 6
+/** Slowest goal any destination may ask for (Sleep: 5). */
+export const PACER_MIN_GOAL_BPM = 5
 /** Inhale share of each breath (4 s in, 6 s out at 6/min). */
 export const INHALE_FRACTION = 0.4
 /** Never ask for faster slowing than this, on average over the glide. */
@@ -31,6 +33,8 @@ export const SWELL_DEPTH_DB_PER_SECOND = 0.5
 export const HIGH_TENSION = 0.5
 
 export interface PacerPlan {
+  /** The destination's rate; `targetBpm` is how far this trip can get toward it. */
+  goalBpm: number
   startBpm: number
   targetBpm: number
   meetSeconds: number
@@ -58,13 +62,23 @@ export function pacerRecommended(factors: ScaledFactors, destination: Destinatio
   return factors.ta >= HIGH_TENSION || destination === 'calm' || destination === 'sleep'
 }
 
-export function createPacerPlan(route: TripPlan, startBpm: number = PACER_START_BPM): PacerPlan {
-  const start = Math.max(PACER_TARGET_BPM, startBpm)
+/**
+ * The pacer only ever slows: it starts at the person's rate (or 12) but never
+ * below the destination's target, and glides down toward that target.
+ */
+export function createPacerPlan(
+  route: TripPlan,
+  startBpm: number = PACER_START_BPM,
+  goalBpm: number = PACER_TARGET_BPM,
+): PacerPlan {
+  const goal = Math.max(PACER_MIN_GOAL_BPM, goalBpm)
+  const start = Math.max(goal, startBpm)
   // Short trips slow only as far as a gentle pace allows.
   const reachable = start - (PACER_MAX_SLOWING_BPM_PER_MIN * route.glideSeconds) / 60
   return {
+    goalBpm: goal,
     startBpm: start,
-    targetBpm: Math.max(PACER_TARGET_BPM, reachable),
+    targetBpm: Math.max(goal, reachable),
     meetSeconds: route.meetSeconds,
     glideSeconds: route.glideSeconds,
     gentle: route.gentle,

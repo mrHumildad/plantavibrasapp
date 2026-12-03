@@ -1,30 +1,29 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { USER_GAIN_MAX_DB, USER_GAIN_MIN_DB } from '../audio/limits'
 import { effectiveBeatHz, effectiveCarrierHz } from '../audio/tone'
 import { useSoundCore, type SoundPlan } from '../audio/useSoundCore'
 import { quadrantOf } from '../checkin/scoring'
 import { Aura } from '../components/Aura'
-import { BreathGuide } from '../components/BreathGuide'
 import { PlayButton } from '../components/PlayButton'
-import { StateChip } from '../components/StateChip'
 import { ToneReadout } from '../components/ToneReadout'
 import { TripCanvas } from '../components/TripCanvas'
-import { midiName } from '../scape/scales'
+import type { VisualOptions } from '../scape/personalize'
 import type { Scape } from '../scape/scape'
 import { HeadphoneStep } from './HeadphoneStep'
-import { SoundLab } from './SoundLab'
 
 interface ListenScreenProps {
   plan: SoundPlan
+  /** Questions v2: the visuals' seed, palette, glow cap, planet rate, stars. */
+  look?: VisualOptions
   destinationLabel: string
-  onCheckIn: () => void
   onArrive: () => void
+  /** Cancels the trip (no history entry) and returns to Home. */
+  onHome: () => void
+  /** Once, when the session ends (arrived, ended early or hard stop). */
+  onSessionEnd?: () => void
   initialGainDb: number
   onGainCommit: (db: number) => void
-  themeToggle: ReactNode
 }
-
-const PHASE_LABEL = { meet: 'Meet', glide: 'Glide', arrive: 'Arrive' } as const
 
 function formatMinutes(seconds: number) {
   const s = Math.max(0, Math.round(seconds))
@@ -38,31 +37,35 @@ function formatMinutes(seconds: number) {
  */
 export function ListenScreen({
   plan,
+  look,
   destinationLabel,
-  onCheckIn,
   onArrive,
+  onHome,
+  onSessionEnd,
   initialGainDb,
   onGainCommit,
-  themeToggle,
 }: ListenScreenProps) {
   const core = useSoundCore(initialGainDb, plan)
-  const { session, listenMode, tone, position, targetTone } = core
+  const { session, listenMode, tone, position } = core
   const mode = listenMode ?? 'binaural'
   const beat = effectiveBeatHz(mode, tone.beatHz)
   const carrier = effectiveCarrierHz(mode, tone.carrierHz)
   const sessionLive = session.state === 'running' || session.state === 'fading'
   const ended = session.state === 'ended'
+  const reportedEnd = useRef(false)
+  useEffect(() => {
+    if (!ended || reportedEnd.current) return
+    reportedEnd.current = true
+    onSessionEnd?.()
+  }, [ended, onSessionEnd])
   const route = plan.route
   const here = position?.point ?? route?.start
-  // The slew limit (§8.6) can leave the tone behind the route on short trips.
-  const [labOpen, setLabOpen] = useState(false)
-  const [labScapes, setLabScapes] = useState(plan.scapes ?? null)
   const fromQ = route ? quadrantOf(route.start) : 'calm'
   const toQ = route ? quadrantOf(route.destination) : 'calm'
   const s: Scape | null = core.scape
-  const trailing =
-    targetTone !== null &&
-    (Math.abs(targetTone.carrierHz - tone.carrierHz) > 2 || Math.abs(targetTone.beatHz - tone.beatHz) > 0.25)
+  // While playing, the trip is pure visuals; the logo brings the controls back.
+  const [controlsHidden, setControlsHidden] = useState(false)
+  const immersive = core.playing && controlsHidden && !ended
 
   return (
     <Aura quadrant={here ? quadrantOf(here) : undefined}>
@@ -73,38 +76,12 @@ export function ListenScreen({
           from={fromQ}
           to={toQ}
           playing={core.playing}
-          seed={plan.seed ?? 1}
+          seed={look?.seed ?? plan.seed ?? 1}
+          look={look}
           subscribeNotes={core.subscribeNotes}
         />
       )}
-      <header className="listen-top">
-        <div className="listen-chips">
-          {listenMode === 'binaural' && <StateChip kind="calm">Binaural</StateChip>}
-          {listenMode === 'monaural' && <StateChip kind="fatigued">Monaural beat</StateChip>}
-          {position && session.state !== 'idle' && <StateChip kind="neutral">{PHASE_LABEL[position.phase]}</StateChip>}
-          {!listenMode && <span className="pv-label">To {destinationLabel}</span>}
-        </div>
-        <div className="listen-chips">
-          {core.pacerOn !== null && listenMode && !ended && (
-            <button
-              type="button"
-              className={`pv-quiet${core.pacerOn ? ' is-on' : ''}`}
-              aria-pressed={core.pacerOn}
-              onClick={() => core.setPacerOn(!core.pacerOn)}
-            >
-              Breathe
-            </button>
-          )}
-          {labScapes && listenMode && !ended && (
-            <button type="button" className={`pv-quiet${labOpen ? ' is-on' : ''}`} aria-expanded={labOpen} onClick={() => setLabOpen(!labOpen)}>
-              Lab
-            </button>
-          )}
-          {themeToggle}
-        </div>
-      </header>
-
-      <main className="listen-main">
+      <main className={`listen-main listen-fade${immersive ? ' is-faded' : ''}`} inert={immersive}>
         {!listenMode ? (
           <HeadphoneStep
             state={core.headphone}
@@ -122,45 +99,47 @@ export function ListenScreen({
           </section>
         ) : (
           <>
-            {core.pacerOn ? (
-              <BreathGuide
-                breathNow={core.breathNow}
-                swell={core.breathSwell}
-                onSwell={core.setBreathSwell}
-                canMatch={session.state === 'idle'}
-                startBpm={core.pacerStartBpm ?? 12}
-                onMatched={core.setPacerStartBpm}
-              />
-            ) : (
-              <ToneReadout label="Beat" value={beat.toFixed(1)} unit="Hz" detail={`carrier ${Math.round(carrier)} Hz`} />
-            )}
+            {/* Breathing circle (BreathGuide) is off for now. */}
+            <ToneReadout label="Beat" value={beat.toFixed(1)} unit="Hz" detail={`carrier ${Math.round(carrier)} Hz`} />
             <PlayButton
               playing={core.playing}
               disabled={session.state === 'fading'}
-              onPress={() => (core.playing ? core.pause() : void core.play())}
+              onPress={() => {
+                if (core.playing) {
+                  core.pause()
+                } else {
+                  setControlsHidden(true)
+                  void core.play()
+                }
+              }}
             />
             <p className="pv-small">
               {sessionLive ? `${formatMinutes(session.remainingSeconds)} left` : `${plan.minutes}-minute trip to ${destinationLabel}`}
             </p>
-            {s && (
-              <p className="pv-num scape-now">
-                {core.pacerOn && `beat ${beat.toFixed(1)} Hz · `}
-                {s.pad.scale} · {s.pad.pattern} · {s.pad.voices} voices · {s.pad.noteSeconds.toFixed(1)} s ·{' '}
-                {midiName(s.pad.rootMidi)} · rain {Math.round(s.rain.level * 100)}% · {Math.round(core.mix * 100)}% → {destinationLabel}
-              </p>
-            )}
-            {sessionLive && trailing && position?.phase !== 'meet' && (
-              <p className="pv-small listen-notice">
-                The tone moves slowly for safety, so it trails the route. Short trips arrive partway.
-              </p>
-            )}
+            <div className="listen-controls">
+              <button type="button" className="pv-quiet" aria-pressed={core.muted} onClick={core.toggleMute}>
+                {core.muted ? 'Unmute' : 'Mute'}
+              </button>
+              <label className="listen-level">
+                <span className="visually-hidden">Level</span>
+                <input
+                  type="range"
+                  min={USER_GAIN_MIN_DB}
+                  max={USER_GAIN_MAX_DB}
+                  step={1}
+                  value={core.userGainDb}
+                  onChange={(e) => core.setUserGain(Number(e.target.value))}
+                  onPointerUp={() => onGainCommit(core.userGainDb)}
+                  onKeyUp={() => onGainCommit(core.userGainDb)}
+                  aria-valuetext={`${core.userGainDb} dB`}
+                />
+              </label>
+              <span className="pv-num listen-db">{core.userGainDb} dB</span>
+              <button type="button" className="pv-quiet" onClick={onHome}>
+                Home
+              </button>
+            </div>
           </>
-        )}
-        {core.notice && !ended && <p className="pv-small listen-notice">{core.notice}</p>}
-        {!core.playing && !ended && (
-          <button type="button" className="pv-link" onClick={onCheckIn}>
-            Check in again
-          </button>
         )}
         {core.error && (
           <p className="pv-small listen-error" role="alert">
@@ -169,45 +148,17 @@ export function ListenScreen({
         )}
       </main>
 
-      {labOpen && labScapes && (
-        <section className="lab-drawer" aria-label="Sound lab">
-          <SoundLab
-            a={labScapes.a}
-            b={labScapes.b}
-            aLabel="start"
-            bLabel={destinationLabel}
-            onChange={(a, b) => {
-              setLabScapes({ a, b })
-              core.setScapes(a, b)
-            }}
-          />
-        </section>
-      )}
-
       {listenMode && !ended && (
-        <footer className="listen-controls">
-          <button type="button" className="pv-quiet" aria-pressed={core.muted} onClick={core.toggleMute}>
-            {core.muted ? 'Unmute' : 'Mute'}
-          </button>
-          <label className="listen-level">
-            <span className="visually-hidden">Level</span>
-            <input
-              type="range"
-              min={USER_GAIN_MIN_DB}
-              max={USER_GAIN_MAX_DB}
-              step={1}
-              value={core.userGainDb}
-              onChange={(e) => core.setUserGain(Number(e.target.value))}
-              onPointerUp={() => onGainCommit(core.userGainDb)}
-              onKeyUp={() => onGainCommit(core.userGainDb)}
-              aria-valuetext={`${core.userGainDb} dB`}
-            />
-          </label>
-          <span className="pv-num listen-db">{core.userGainDb} dB</span>
-          <button type="button" className="pv-quiet" disabled={!sessionLive} onClick={core.endSession}>
-            End
-          </button>
-        </footer>
+        <button
+          type="button"
+          className={`listen-logo${core.playing ? ' is-shown' : ''}`}
+          inert={!core.playing}
+          aria-label={immersive ? 'Show controls' : 'Hide controls'}
+          aria-pressed={!immersive}
+          onClick={() => setControlsHidden(!controlsHidden)}
+        >
+          <img src="/logo.png" alt="" width={764} height={346} />
+        </button>
       )}
     </Aura>
   )

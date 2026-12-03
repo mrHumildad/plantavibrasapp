@@ -235,4 +235,4 @@ export function mockFeeds(tension: number, now: Date = new Date()): Feeds {
 }
 
 /** Destination tension: Calm and Sleep release it fully, Focus mostly. */
-export const DESTINATION_TENSION = { calm: -1, sleep: -1, focus: -0.5, energy: 0 } as const
+export const DESTINATION_TENSION = { calm: -1, sleep: -1, focus: -0.5, energy: 0, connect: -0.5 } as const
