@@ -10,6 +10,8 @@ interface CheckInSummaryProps {
   onRedo: () => void
   /** The sound lab (A and B sounds), shown under the variables. */
   children?: ReactNode
+  /** The "weather where you are" card, shown under the map. */
+  place?: ReactNode
 }
 
 const QUADRANT_LABEL = { calm: 'Calm', excited: 'Excited', tense: 'Tense', fatigued: 'Fatigued' } as const
@@ -20,7 +22,7 @@ function n(x: number) {
 }
 
 /** Shows where you are, where you are going, and every collected variable. */
-export function CheckInSummary({ result, onStart, onRedo, children }: CheckInSummaryProps) {
+export function CheckInSummary({ result, onStart, onRedo, children, place }: CheckInSummaryProps) {
   const { answers: a, factors: f, start, destination } = result
   const from = toneForPoint(start)
   const to = toneForPoint(destination.point)
@@ -36,6 +38,8 @@ export function CheckInSummary({ result, onStart, onRedo, children }: CheckInSum
       </div>
 
       <AffectMap start={start} destination={destination.point} destinationLabel={dest} />
+
+      {place}
 
       <details className="summary-vars">
         <summary className="pv-label">Variables</summary>

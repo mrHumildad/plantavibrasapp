@@ -15,6 +15,7 @@ import { ease, positionAt, type TripPlan, type TripPosition } from '../trip/trip
 import { blendScape, type Scape } from '../scape/scape'
 import { createScapePlayer, type ScapePlayer } from './layers/scapePlayer'
 import type { NoteEvent } from './layers/padLayer'
+import { breathAt, createPacerPlan, stepSwellDepth, swellGain, BREATH_SWELL_MAX_DB, type BreathState, type PacerPlan } from '../breath/pacer'
 import {
   createSessionClock,
   type SessionClock,
@@ -40,6 +41,18 @@ export interface SoundCore {
   mix: number
   /** Live edits from the sound lab. */
   setScapes(a: Scape, b: Scape): void
+  /** Breathing guide shown (null: this trip has no pacer). */
+  pacerOn: boolean | null
+  setPacerOn(on: boolean): void
+  /** Opt-in pad swell on the breath (< 2 Hz modulation, AS-9). */
+  breathSwell: boolean
+  setBreathSwell(on: boolean): void
+  /** Where the pacer starts (breaths/min): 12, or the person's tapped rate. */
+  pacerStartBpm: number | null
+  /** Start the pacer from a measured rate. Only before the session starts. */
+  setPacerStartBpm(bpm: number): void
+  /** The breath right now, read live for animation; null when not pacing. */
+  breathNow(): BreathState | null
   /** Listen to pad notes as they sound (for visuals). Returns unsubscribe. */
   subscribeNotes(listener: (e: NoteEvent) => void): () => void
   notice: string | null
@@ -75,6 +88,9 @@ export interface SoundPlan {
   scapes?: { a: Scape; b: Scape }
   /** Seed for every musical choice, so a trip can be replayed. */
   seed?: number
+  /** Breathing pacer along the route; shown at start when `pacerOn`. */
+  pacer?: PacerPlan
+  pacerOn?: boolean
 }
 
 export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore {
@@ -108,6 +124,12 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
   )
   const [mix, setMix] = useState(0)
   const mixRef = useRef(0)
+  const [pacerOn, setPacerOnState] = useState<boolean | null>(planAtMount?.pacer ? Boolean(planAtMount.pacerOn) : null)
+  const [breathSwell, setBreathSwellState] = useState(false)
+  const pacerRef = useRef<PacerPlan | null>(planAtMount?.pacer ?? null)
+  const [pacerStartBpm, setPacerStartState] = useState<number | null>(planAtMount?.pacer?.startBpm ?? null)
+  const swellRef = useRef(false)
+  const swellDepthRef = useRef(0)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -176,6 +198,15 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
       const scapes = scapesRef.current
       if (scapes) {
         setScape(playerRef.current ? playerRef.current.update(k) : blendScape(scapes.a, scapes.b, k))
+      }
+      // Breath swell: depth eases in and out at the §8.6 depth slew, and the
+      // gain ramps to where the breath will be at the next poll.
+      const pacer = pacerRef.current
+      if (pacer && playerRef.current) {
+        const dt = POLL_MS / 1000
+        swellDepthRef.current = stepSwellDepth(swellDepthRef.current, swellRef.current ? BREATH_SWELL_MAX_DB : 0, dt)
+        const ahead = breathAt(pacer, snapshot.elapsedSeconds + dt)
+        playerRef.current.setBreathGain(swellGain(ahead.fullness, swellDepthRef.current), dt)
       }
       // Automatic writes go through the slew limiter, playing or paused, so a
       // resumed trip continues from where the route has moved to.
@@ -307,6 +338,34 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
     }
   }, [])
 
+  function setPacerOn(on: boolean) {
+    if (pacerOn === null) return
+    setPacerOnState(on)
+    // The swell belongs to the guide: hiding the guide turns it off.
+    if (!on) setBreathSwell(false)
+  }
+
+  function setBreathSwell(on: boolean) {
+    swellRef.current = on
+    setBreathSwellState(on)
+  }
+
+  function setPacerStartBpm(bpm: number) {
+    const route = planAtMount?.route
+    // Changing the rate mid-session would jump the breath phase.
+    if (!route || !pacerRef.current || clock.snapshot().state !== 'idle') return
+    pacerRef.current = createPacerPlan(route, bpm)
+    setPacerStartState(pacerRef.current.startBpm)
+  }
+
+  const breathNow = useCallback((): BreathState | null => {
+    const pacer = pacerRef.current
+    if (!pacer) return null
+    const snapshot = clock.snapshot()
+    if (snapshot.state === 'idle' || snapshot.state === 'ended') return null
+    return breathAt(pacer, snapshot.elapsedSeconds)
+  }, [clock])
+
   function pause() {
     engineRef.current?.stop()
     setPlaying(false)
@@ -346,6 +405,13 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
     scape,
     mix,
     setScapes,
+    pacerOn,
+    setPacerOn,
+    breathSwell,
+    setBreathSwell,
+    pacerStartBpm,
+    setPacerStartBpm,
+    breathNow,
     subscribeNotes,
     notice,
     error,

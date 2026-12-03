@@ -4,6 +4,7 @@ import { effectiveBeatHz, effectiveCarrierHz } from '../audio/tone'
 import { useSoundCore, type SoundPlan } from '../audio/useSoundCore'
 import { quadrantOf } from '../checkin/scoring'
 import { Aura } from '../components/Aura'
+import { BreathGuide } from '../components/BreathGuide'
 import { PlayButton } from '../components/PlayButton'
 import { StateChip } from '../components/StateChip'
 import { ToneReadout } from '../components/ToneReadout'
@@ -84,6 +85,16 @@ export function ListenScreen({
           {!listenMode && <span className="pv-label">To {destinationLabel}</span>}
         </div>
         <div className="listen-chips">
+          {core.pacerOn !== null && listenMode && !ended && (
+            <button
+              type="button"
+              className={`pv-quiet${core.pacerOn ? ' is-on' : ''}`}
+              aria-pressed={core.pacerOn}
+              onClick={() => core.setPacerOn(!core.pacerOn)}
+            >
+              Breathe
+            </button>
+          )}
           {labScapes && listenMode && !ended && (
             <button type="button" className={`pv-quiet${labOpen ? ' is-on' : ''}`} aria-expanded={labOpen} onClick={() => setLabOpen(!labOpen)}>
               Lab
@@ -111,7 +122,18 @@ export function ListenScreen({
           </section>
         ) : (
           <>
-            <ToneReadout label="Beat" value={beat.toFixed(1)} unit="Hz" detail={`carrier ${Math.round(carrier)} Hz`} />
+            {core.pacerOn ? (
+              <BreathGuide
+                breathNow={core.breathNow}
+                swell={core.breathSwell}
+                onSwell={core.setBreathSwell}
+                canMatch={session.state === 'idle'}
+                startBpm={core.pacerStartBpm ?? 12}
+                onMatched={core.setPacerStartBpm}
+              />
+            ) : (
+              <ToneReadout label="Beat" value={beat.toFixed(1)} unit="Hz" detail={`carrier ${Math.round(carrier)} Hz`} />
+            )}
             <PlayButton
               playing={core.playing}
               disabled={session.state === 'fading'}
@@ -122,6 +144,7 @@ export function ListenScreen({
             </p>
             {s && (
               <p className="pv-num scape-now">
+                {core.pacerOn && `beat ${beat.toFixed(1)} Hz · `}
                 {s.pad.scale} · {s.pad.pattern} · {s.pad.voices} voices · {s.pad.noteSeconds.toFixed(1)} s ·{' '}
                 {midiName(s.pad.rootMidi)} · rain {Math.round(s.rain.level * 100)}% · {Math.round(core.mix * 100)}% → {destinationLabel}
               </p>

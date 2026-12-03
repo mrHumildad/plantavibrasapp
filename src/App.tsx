@@ -6,6 +6,7 @@ import { Wordmark } from './components/Wordmark.tsx'
 import { CheckInScreen } from './screens/CheckInScreen.tsx'
 import { CheckInSummary } from './screens/CheckInSummary.tsx'
 import { ListenScreen } from './screens/ListenScreen.tsx'
+import { createPacerPlan, pacerRecommended } from './breath/pacer.ts'
 import { RecheckScreen } from './screens/RecheckScreen.tsx'
 import { SafetyScreen } from './screens/SafetyScreen.tsx'
 import { loadFirstListen, saveFirstListen, type FirstListen } from './safety/firstListen.ts'
@@ -14,6 +15,10 @@ import { createTripPlan } from './trip/tripPlan.ts'
 import { DESTINATION_TENSION, mockFeeds, scapeFromPoint, type Feeds, type Scape } from './scape/scape.ts'
 import { seedFrom } from './scape/random.ts'
 import { SoundLab } from './screens/SoundLab.tsx'
+import { PlaceCard } from './components/PlaceCard.tsx'
+import type { Coords } from './place/coords.ts'
+import type { WeatherReading } from './place/metNorway.ts'
+import { feedsFromPlace, withRealDaylight } from './place/placeFeeds.ts'
 import './App.css'
 
 type Stage = 'checkin' | 'summary' | 'trip' | 'recheck'
@@ -32,7 +37,8 @@ export default function App() {
   const [checkIn, setCheckIn] = useState<CheckInResult | null>(null)
   // A new key remounts screens, so each trip gets a fresh engine and check.
   const [round, setRound] = useState(0)
-  // Two lalluvia-style sounds for the trip, from mock feeds until real data exists.
+  // Two lalluvia-style sounds for the trip. Feeds are mock until the person
+  // shares their location (PlaceCard); then rain, wind and daylight are real.
   const [feeds, setFeeds] = useState<Feeds | null>(null)
   const [scapes, setScapes] = useState<{ a: Scape; b: Scape } | null>(null)
 
@@ -41,6 +47,16 @@ export default function App() {
       a: scapeFromPoint(result.start, f),
       b: scapeFromPoint(result.destination.point, { ...f, tension: DESTINATION_TENSION[result.destination.id] }),
     }
+  }
+
+  /** Real feeds from where the person is; replaces the mock weather. */
+  function applyPlace(result: CheckInResult, coords: Coords, weather: WeatherReading | null) {
+    const now = new Date()
+    const f = weather
+      ? feedsFromPlace(coords, weather, result.factors.ta, now)
+      : withRealDaylight(feeds ?? mockFeeds(result.factors.ta, now), coords, now)
+    setFeeds(f)
+    setScapes(buildScapes(result, f))
   }
 
   function toggleTheme() {
@@ -103,6 +119,8 @@ export default function App() {
           route,
           scapes: scapes ?? buildScapes(checkIn, mockFeeds(checkIn.factors.ta)),
           seed: seedFrom(checkIn.completedAt),
+          pacer: createPacerPlan(route),
+          pacerOn: pacerRecommended(checkIn.factors, checkIn.destination.id),
         }}
         destinationLabel={destLabel}
         onCheckIn={restart}
@@ -123,7 +141,12 @@ export default function App() {
       {stage === 'recheck' && checkIn ? (
         <RecheckScreen checkIn={checkIn} destinationLabel={destLabel} onAgain={restart} />
       ) : stage === 'summary' && checkIn ? (
-        <CheckInSummary result={checkIn} onStart={() => setStage('trip')} onRedo={restart}>
+        <CheckInSummary
+          result={checkIn}
+          onStart={() => setStage('trip')}
+          onRedo={restart}
+          place={<PlaceCard onPlace={(coords, weather) => applyPlace(checkIn, coords, weather)} />}
+        >
           {scapes && feeds && (
             <SoundLab
               a={scapes.a}
