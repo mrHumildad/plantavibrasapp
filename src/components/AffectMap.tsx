@@ -1,5 +1,13 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import type { AffectPoint } from '../audio/tone'
+import { densityGrid } from '../history/heat'
+import { useT } from '../i18n/context'
+
+export type HeatKind = 'start' | 'goal' | 'after'
+export interface HeatLayer {
+  kind: HeatKind
+  points: AffectPoint[]
+}
 
 interface AffectMapProps {
   /** Omitted while the person is picking: the map shows only its axes. */
@@ -14,6 +22,8 @@ interface AffectMapProps {
   onPick?: (p: AffectPoint) => void
   /** The point being placed (pick mode). */
   picked?: AffectPoint | null
+  /** Density fields drawn under the axes (History): where people started, aimed and landed. */
+  heat?: HeatLayer[]
   className?: string
 }
 
@@ -69,6 +79,30 @@ function Projection({ p, kind }: { p: { x: number; y: number }; kind: 'start' | 
   )
 }
 
+const HEAT_N = 24
+
+/** One layer of density cells, blurred into a smooth field by the parent's filter. */
+function Heat({ layer, L }: { layer: HeatLayer; L: number }) {
+  const grid = densityGrid(layer.points, HEAT_N)
+  const cell = (R * 2) / HEAT_N
+  return (
+    <g className={`am-heat am-heat--${layer.kind}`}>
+      {grid.map((d, i) =>
+        d < 0.04 ? null : (
+          <rect
+            key={i}
+            x={L + (i % HEAT_N) * cell}
+            y={L + Math.floor(i / HEAT_N) * cell}
+            width={cell + 0.5}
+            height={cell + 0.5}
+            opacity={(Math.pow(d, 0.8) * 0.9).toFixed(3)}
+          />
+        ),
+      )}
+    </g>
+  )
+}
+
 /**
  * Valence (→) / arousal (↑) map. The two axes are the instrument: coloured
  * rulers from unpleasant to pleasant and from quiet to charged, with every
@@ -77,14 +111,17 @@ function Projection({ p, kind }: { p: { x: number; y: number }; kind: 'start' | 
 export function AffectMap({
   start,
   destination,
-  destinationLabel = 'the goal',
+  destinationLabel,
   current,
   reached,
   onPick,
   picked,
+  heat,
   className,
 }: AffectMapProps) {
   const uid = useId().replace(/:/g, '')
+  const t = useT()
+  const m = t.map
   const reduced = useReducedMotion()
   const svgRef = useRef<SVGSVGElement>(null)
   const dragging = useRef(false)
@@ -127,11 +164,12 @@ export function AffectMap({
   }
 
   const picking = Boolean(onPick)
+  const at = (p: AffectPoint) => m.at(p.valence.toFixed(2), p.arousal.toFixed(2))
   const label = picking
-    ? `Feeling map. Touch, or use the arrow keys, to place yourself. Left to right: unpleasant to pleasant. Bottom to top: quiet to charged.${
-        picked ? ` Now at ${picked.valence.toFixed(2)} across, ${picked.arousal.toFixed(2)} up.` : ''
-      }`
-    : `Feeling map. Valence runs left to right from unpleasant to pleasant, arousal bottom to top from quiet to charged. Your start point and the route to ${destinationLabel}.`
+    ? `${m.pickAria}${picked ? m.nowAt(at(picked)) : ''}`
+    : heat
+      ? m.heatAria(heat.map((h) => m.heatWhere[h.kind]).join(', '))
+      : m.routeAria(destinationLabel ?? m.goal)
 
   return (
     <svg
@@ -140,7 +178,7 @@ export function AffectMap({
       viewBox={`0 0 ${SIZE} ${SIZE}`}
       role={picking ? 'slider' : 'img'}
       aria-label={label}
-      aria-valuetext={picking && picked ? `${picked.valence.toFixed(2)} across, ${picked.arousal.toFixed(2)} up` : undefined}
+      aria-valuetext={picking && picked ? at(picked) : undefined}
       tabIndex={picking ? 0 : undefined}
       onKeyDown={picking ? onKey : undefined}
       onPointerDown={
@@ -188,6 +226,9 @@ export function AffectMap({
             <path d="M 0 0 L 10 5 L 0 10 L 3 5 Z" className={`am-arrow am-arrow--${k}`} />
           </marker>
         ))}
+        <filter id={id('heat-blur')} x="-10%" y="-10%" width="120%" height="120%">
+          <feGaussianBlur stdDeviation="5" />
+        </filter>
         <clipPath id={id('field')}>
           <rect x={L} y={L} width={R * 2} height={R * 2} rx="14" />
         </clipPath>
@@ -204,14 +245,21 @@ export function AffectMap({
           <circle key={k} cx={C} cy={C} r={R * k} className="am-ring" />
         ))}
         <circle cx={C} cy={C} r={R * 1.18} className="am-orbit" />
+        {heat && heat.length > 0 && (
+          <g filter={`url(#${id('heat-blur')})`} className="am-heats">
+            {heat.map((h) => (
+              <Heat key={h.kind} layer={h} L={L} />
+            ))}
+          </g>
+        )}
       </g>
       <rect x={L} y={L} width={R * 2} height={R * 2} rx="14" className="am-edge" />
 
       {/* Quadrant names, tucked in the corners. */}
-      <text x={H - 10} y={L + 20} textAnchor="end" className="am-q am-q--excited">Excited</text>
-      <text x={L + 10} y={L + 20} className="am-q am-q--tense">Tense</text>
-      <text x={L + 10} y={H - 12} className="am-q am-q--fatigued">Fatigued</text>
-      <text x={H - 10} y={H - 12} textAnchor="end" className="am-q am-q--calm">Calm</text>
+      <text x={H - 10} y={L + 20} textAnchor="end" className="am-q am-q--excited">{t.quadrant.excited}</text>
+      <text x={L + 10} y={L + 20} className="am-q am-q--tense">{t.quadrant.tense}</text>
+      <text x={L + 10} y={H - 12} className="am-q am-q--fatigued">{t.quadrant.fatigued}</text>
+      <text x={H - 10} y={H - 12} textAnchor="end" className="am-q am-q--calm">{t.quadrant.calm}</text>
 
       {/* The axes: coloured rulers with ticks and arrowheads both ways. */}
       <g className="am-axes">
@@ -242,19 +290,19 @@ export function AffectMap({
 
       {/* Axis titles, outside the field. */}
       <text x={C} y={L - OVER - 10} textAnchor="middle" className="am-axis-label am-axis-label--charge">
-        ▲ Charged
+        ▲ {m.charged}
       </text>
       <text x={C} y={H + OVER + 18} textAnchor="middle" className="am-axis-label am-axis-label--fatigued">
-        Quiet ▼
+        {m.quiet} ▼
       </text>
       <text transform={`translate(${L - OVER - 8} ${C}) rotate(-90)`} textAnchor="middle" className="am-axis-label am-axis-label--tense">
-        Unpleasant
+        {m.unpleasant}
       </text>
       <text transform={`translate(${H + OVER + 8} ${C}) rotate(90)`} textAnchor="middle" className="am-axis-label am-axis-label--excited">
-        Pleasant
+        {m.pleasant}
       </text>
-      <text x={H + OVER - 2} y={C - 9} textAnchor="end" className="am-axis-name">valence</text>
-      <text transform={`translate(${C + 9} ${L - OVER + 2}) rotate(90)`} className="am-axis-name">arousal</text>
+      <text x={H + OVER - 2} y={C - 9} textAnchor="end" className="am-axis-name">{m.valence}</text>
+      <text transform={`translate(${C + 9} ${L - OVER + 2}) rotate(90)`} className="am-axis-name">{m.arousal}</text>
 
       {/* Where the points sit on each axis. */}
       {a && <Projection p={a} kind="start" />}

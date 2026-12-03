@@ -1,3 +1,4 @@
+import { en } from '../i18n/en'
 /**
  * After-trip re-check: no questions. The person touches the feeling map where
  * they are now; that point is compared with where the trip started and the
@@ -45,13 +46,20 @@ export function tripEfficiency(start: AffectPoint, goal: AffectPoint, after: Aff
   }
 }
 
-/** A gentle word for the efficiency. */
-export function efficiencyWord(e: number): string {
-  if (e >= 0.75) return 'Arrived'
-  if (e >= 0.4) return 'Most of the way'
-  if (e > 0.1) return 'Part of the way'
-  if (e > -0.1) return 'Held steady'
-  return 'Drifted elsewhere'
+export type EfficiencyLevel = 'arrived' | 'most' | 'part' | 'steady' | 'elsewhere'
+
+/** Which gentle word the efficiency earns (the words live in src/i18n). */
+export function efficiencyLevel(e: number): EfficiencyLevel {
+  if (e >= 0.75) return 'arrived'
+  if (e >= 0.4) return 'most'
+  if (e > 0.1) return 'part'
+  if (e > -0.1) return 'steady'
+  return 'elsewhere'
+}
+
+/** A gentle word for the efficiency, in the given language (English by default). */
+export function efficiencyWord(e: number, words: Record<EfficiencyLevel, string> = en.recheck.word): string {
+  return words[efficiencyLevel(e)]
 }
 
 export function isAffectPoint(p: unknown): p is AffectPoint {

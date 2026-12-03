@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { BreathState } from '../breath/pacer'
+import { useT } from '../i18n/context'
 
 interface BreathGuideProps {
   /** Read live each frame; null while the session is not running. */
@@ -16,6 +17,7 @@ const MIN_SCALE = 0.55
  */
 export function BreathGuide({ breathNow }: BreathGuideProps) {
   const discRef = useRef<HTMLDivElement>(null)
+  const t = useT()
 
   useEffect(() => {
     let frame = 0
@@ -34,7 +36,7 @@ export function BreathGuide({ breathNow }: BreathGuideProps) {
   }, [breathNow])
 
   return (
-    <section className="breath" aria-label="Breathing guide">
+    <section className="breath" aria-label={t.breath.guide}>
       <div className="breath-stage" aria-hidden="true">
         <div className="breath-ring" />
         <div ref={discRef} className="breath-disc" />

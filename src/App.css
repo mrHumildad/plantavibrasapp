@@ -98,7 +98,7 @@
 .listen-logo {
   position: fixed;
   right: var(--space-4);
-  bottom: max(var(--space-4), env(safe-area-inset-bottom));
+  bottom: max(var(--space-4), var(--safe-bottom));
   z-index: 3;
   padding: var(--space-2);
   border: 0;
@@ -136,11 +136,14 @@
   0%,
   100% {
     transform: scale(0.92);
-    filter: drop-shadow(0 0 0 color-mix(in srgb, var(--lime) 0%, transparent));
+    /* Dark halo lifts it off the scene; lime glow breathes on top. */
+    filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.9)) drop-shadow(0 0 14px rgb(0 0 0 / 0.75))
+      drop-shadow(0 0 4px color-mix(in srgb, var(--lime) 25%, transparent));
   }
   50% {
     transform: scale(1.06);
-    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--lime) 45%, transparent));
+    filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.9)) drop-shadow(0 0 14px rgb(0 0 0 / 0.75))
+      drop-shadow(0 0 16px color-mix(in srgb, var(--lime) 60%, transparent));
   }
 }
 
@@ -210,33 +213,26 @@
   padding-top: var(--space-6);
 }
 
-.checkin-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.tune-head {
+  margin: 0;
+  font: var(--text-heading);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--lime);
 }
+[data-theme='day'] .tune-head { color: var(--ink); }
 
-.checkin-top .pv-link {
-  padding-left: 0;
+/* Tune progress: the history trend bar lying down (same classes, quicker). */
+.tune-progress {
+  width: 100%;
+  height: auto;
+  overflow: visible;
 }
-
-.checkin-progress {
-  height: 2px;
-  background: var(--line);
-  border-radius: var(--radius-pill);
-  overflow: hidden;
-}
-
-.checkin-progress span {
-  display: block;
-  height: 100%;
-  background: var(--lime);
-  transition: width 400ms ease;
-}
-
-[data-theme='day'] .checkin-progress span {
-  background: var(--ink);
-}
+.tune-progress .tp-done { stroke: var(--lime); stroke-width: 3; stroke-linecap: round; }
+[data-theme='day'] .tune-progress .tp-done { stroke: var(--ink); }
+.tune-progress .ht-bar { animation-duration: 700ms; }
+.tune-progress .ht-after { animation-delay: 550ms; }
+.tune-progress .ht-flow { animation-delay: 900ms; animation-duration: 3200ms; }
 
 .checkin-title,
 .summary-title {
@@ -244,8 +240,92 @@
   font: var(--text-title);
 }
 
-.checkin-done {
+/* Between tuners: the question dissolves upward into a blur, the next one
+   drifts in from below out of the same haze, slowly, like a dream. Opacity
+   only fades (never flashes). */
+.tune-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  animation: tune-in 1200ms cubic-bezier(0.2, 0.6, 0.2, 1) both;
+}
+.tune-stage.is-leaving {
+  pointer-events: none;
+  animation: tune-out 750ms cubic-bezier(0.5, 0, 0.75, 0.4) forwards;
+}
+@keyframes tune-in {
+  from { opacity: 0; filter: blur(12px); transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; filter: none; transform: none; }
+}
+@keyframes tune-out {
+  from { opacity: 1; filter: none; transform: none; }
+  to { opacity: 0; filter: blur(14px); transform: translateY(-10px) scale(1.02); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tune-stage, .tune-stage.is-leaving { animation: none; }
+}
+
+/* Breath tuner: one round pad that swells softly at each tap. */
+.breath-tuner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  text-align: center;
+}
+.breath-pad {
+  position: relative;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  border: 2px solid var(--lime);
+  background: radial-gradient(circle, rgb(184 254 30 / 0.16), transparent 70%);
+  color: var(--ink);
+  font: var(--text-heading);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.breath-pad.is-done { font: var(--text-readout); text-transform: none; letter-spacing: 0; }
+.breath-pad-ring {
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 2px solid var(--lime);
+  opacity: 0;
+  pointer-events: none;
+  animation: breath-ring 1600ms cubic-bezier(0.2, 0.6, 0.2, 1);
+}
+@keyframes breath-ring {
+  from { opacity: 0.6; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.35); }
+}
+.breath-pad-label { position: relative; }
+.breath-dots { display: flex; gap: var(--space-2); }
+.breath-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--lime);
+  transition: background 400ms ease;
+}
+.breath-dots i.is-on { background: var(--lime); }
+[data-theme='day'] .breath-pad,
+[data-theme='day'] .breath-pad-ring,
+[data-theme='day'] .breath-dots i { border-color: var(--ink); }
+[data-theme='day'] .breath-dots i.is-on { background: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  .breath-pad-ring { animation: none; }
+}
+
+.tune-actions {
   margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
 }
 
 .choice-list {
@@ -585,18 +665,6 @@
   stroke: var(--ground);
 }
 
-.arrived {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-6);
-}
-
-.arrived-title {
-  margin: 0;
-  font: var(--text-title);
-}
-
 /* Re-check: place yourself on the map, then the reveal. */
 .recheck-hint { margin: 0; text-align: center; }
 .recheck-where {
@@ -737,7 +805,71 @@
   pointer-events: none;
 }
 
-.pv-aura-content > :not(.trip-canvas, .listen-logo) {
+/* Oniric vignette over the trip scene: the rim sinks to black.
+   Above the canvas, below the controls (z 1) and the logo (z 3).
+   No backdrop-filter here: re-blurring a canvas that redraws every frame
+   cost 3-5x the frame rate. Only transform and opacity move, on their own
+   layer, so the compositor animates it without repainting. */
+.trip-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Kept off the sides: a wide ellipse (horizontal radius well past the
+   viewport) touches mostly top and bottom, so portrait phones don't get an oval. */
+.trip-vignette-rim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 120% 50% at 50% 50%,
+    transparent 62%,
+    rgb(0 0 0 / 0.18) 80%,
+    rgb(0 0 0 / 0.5) 100%
+  );
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: trip-vignette-breath 14s ease-in-out infinite alternate;
+}
+
+/* While the trip plays, the rim breathes with the pacer instead: the script
+   writes transform and opacity straight onto the rim (inhale opens the clear
+   middle and lightens the rim). */
+.trip-vignette.is-paced .trip-vignette-rim {
+  animation: none;
+}
+
+@keyframes trip-vignette-breath {
+  from {
+    transform: scale(1.02);
+  }
+  to {
+    transform: scale(0.99);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trip-vignette-rim {
+    animation: none;
+  }
+}
+
+.trip-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: rgb(0 0 0 / 0.55);
+  opacity: 0;
+  transition: opacity 1200ms ease;
+}
+
+.trip-dim.is-on {
+  opacity: 1;
+}
+
+.pv-aura-content > :not(.trip-canvas, .trip-vignette, .trip-dim, .listen-logo, .mock-toggle) {
   position: relative;
   z-index: 1;
 }
@@ -950,9 +1082,31 @@
   font-size: 18px;
 }
 
-.home-last {
-  margin: var(--space-2) 0 0;
-  text-align: center;
+/* Test and History: dark instruments next to the one lime fill. Forest
+   fill, a hairline frame and uppercase mono, like lab panel readouts; each
+   reads in its own palette colour (Test cyan, History lavender). */
+.home-btn--alt {
+  --btn-c: 184 254 30;
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-pill);
+  border: 1.5px solid rgb(var(--btn-c) / 0.45);
+  /* A dark wash of the button's own colour over the forest ground. */
+  background: rgb(var(--btn-c) / 0.1);
+  color: rgb(var(--btn-c));
+  font: var(--text-heading);
+  font-size: 15px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 200ms ease, background 200ms ease;
+}
+
+.home-btn--tune { --btn-c: 53 224 208; } /* --data-character */
+.home-btn--history { --btn-c: 210 214 239; } /* --lavender */
+
+.home-btn--alt:hover {
+  border-color: rgb(var(--btn-c));
+  background: rgb(var(--btn-c) / 0.18);
 }
 
 @keyframes home-breathe {
@@ -973,12 +1127,39 @@
 }
 
 /* History */
+/* History fits the screen exactly and never scrolls: the two charts share
+   whatever height is left after the text and buttons, and shrink to fit. */
+.pv-aura-content:has(> .history) {
+  height: 100svh;
+  min-height: 0;
+  overflow: hidden;
+}
 .history {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
+  padding-top: var(--space-4);
 }
+.history .summary-title { margin: 0; }
+.history > * { flex-shrink: 0; }
+.history > .history-heat,
+.history > .history-trend {
+  flex-shrink: 1;
+  min-height: 0;
+}
+.history > .history-heat { flex: 3 1 0; }
+.history > .history-trend { flex: 2 1 0; }
+.history-heat .affect-map,
+.history-trend svg {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+}
+.history .history-home { margin-top: auto; }
 
 .history-count,
 .history-empty,
@@ -995,15 +1176,60 @@
   align-items: center;
   gap: var(--space-2);
 }
-.history-trend svg { width: 100%; height: auto; }
 .history-trend figcaption { text-align: center; }
-.history-toggle { display: flex; gap: var(--space-2); }
-.history-toggle .pv-quiet { height: 32px; }
+/* Wraps and centres: Spanish and Italian labels are up to a third wider than English. */
+.history-toggle { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); max-width: 100%; }
+.history-toggle .pv-quiet { height: 32px; padding: 0 var(--space-3); }
 
 .ht-grid { stroke: var(--line); stroke-width: 1; }
 .ht-label { fill: var(--ink-muted); font: var(--text-label); font-size: 10px; }
 .ht-bar { stroke-width: 3; stroke-linecap: round; }
-.ht-before { fill: var(--ground); stroke-width: 2; }
+
+/* Each bar grows slowly from where the trip started to where it landed, so
+   the direction reads without a legend. The chart replays every 10 s; in
+   between, a soft light keeps flowing along each bar in the same direction. */
+.ht-bar {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: ht-grow 1800ms cubic-bezier(0.25, 0.6, 0.2, 1) forwards;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+.ht-after {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ht-land 500ms ease-out forwards;
+  animation-delay: calc(var(--i, 0) * 70ms + 1500ms);
+}
+.ht-flow {
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: butt;
+  stroke-dasharray: 0.35 1;
+  stroke-dashoffset: 0.35;
+  opacity: 0;
+  filter: blur(1px);
+  animation: ht-flow 2400ms linear infinite;
+  animation-delay: calc(var(--i, 0) * 70ms + 2000ms);
+}
+@keyframes ht-grow { to { stroke-dashoffset: 0; } }
+@keyframes ht-land {
+  from { opacity: 0; transform: scale(0.3); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ht-flow {
+  0% { stroke-dashoffset: 0.35; opacity: 0; }
+  15% { opacity: 0.55; }
+  85% { opacity: 0.55; }
+  100% { stroke-dashoffset: -1; opacity: 0; }
+}
+[data-theme='day'] .ht-flow { stroke: var(--ground); }
+@media (prefers-reduced-motion: reduce) {
+  .ht-bar { animation: none; stroke-dashoffset: 0; }
+  .ht-after { animation: none; opacity: 1; }
+  .ht-flow { display: none; }
+}
+
 .ht-up .ht-bar, .ht-up .ht-before { stroke: var(--lime); }
 .ht-up .ht-after { fill: var(--lime); }
 .ht-down .ht-bar, .ht-down .ht-before { stroke: var(--teal); }
@@ -1012,46 +1238,6 @@
 .ht-same .ht-after { fill: var(--ink-muted); }
 [data-theme='day'] .ht-up .ht-bar, [data-theme='day'] .ht-up .ht-before { stroke: var(--ink); }
 [data-theme='day'] .ht-up .ht-after { fill: var(--ink); }
-
-.history-list {
-  width: min(100%, 400px);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.history-entry {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-}
-.history-entry[open] { border-color: var(--lime); }
-[data-theme='day'] .history-entry[open] { border-color: var(--ink); }
-
-.history-entry summary {
-  list-style: none;
-  cursor: pointer;
-  padding: var(--space-3) var(--space-4);
-  display: grid;
-  gap: 2px;
-}
-.history-entry summary::-webkit-details-marker { display: none; }
-.history-when { font: var(--text-label); font-size: 11px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.08em; }
-.history-route { font: var(--text-heading); font-size: 15px; }
-.history-meta { font: var(--text-small); color: var(--ink-muted); }
-
-.history-body {
-  padding: 0 var(--space-4) var(--space-4);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
-}
-.history-trips td, .history-trips th { white-space: nowrap; }
-.history-trips thead th { color: var(--ink-muted); }
 
 .history-actions {
   display: flex;
@@ -1072,4 +1258,193 @@
 .history-danger { border-color: var(--tense); color: var(--tense); }
 .history-danger:hover { border-color: var(--tense); }
 
-.home-history { align-self: center; }
+/* Testing: mock-history toggle, pinned top right of the History screen. */
+.mock-toggle {
+  position: fixed;
+  top: calc(var(--safe-top) + 4px);
+  right: calc(var(--safe-right) + 4px);
+  z-index: 10;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+  padding: 2px 6px;
+  font-size: 10px;
+  line-height: 1.2;
+  border-width: 1px;
+  border-style: dashed;
+  border-radius: 4px;
+  outline: none;
+  opacity: 0.5;
+}
+
+
+/* History heatmaps on the feeling map: start (amber), goal (cyan), result (lime). */
+.history-heat {
+  width: min(100%, 340px);
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+.am-heat--start { fill: var(--data-today); }
+.am-heat--goal { fill: var(--data-character); }
+.am-heat--after { fill: var(--lime); }
+.am-heats { mix-blend-mode: screen; }
+[data-theme='day'] .am-heats { mix-blend-mode: multiply; }
+[data-theme='day'] .am-heat--after { fill: var(--drab); }
+.history-heat-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
+.hh-key { display: inline-flex; align-items: center; gap: var(--space-1); }
+.hh-key i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.hh-key--start i { background: var(--data-today); }
+.hh-key--goal i { background: var(--data-character); }
+.hh-key--after i { background: var(--lime); }
+[data-theme='day'] .hh-key--after i { background: var(--drab); }
+
+/* The version label sits bottom-left, under the menu. */
+.home-bar {
+  order: 1;
+}
+
+/* Language toggle: CA · ES · IT · EN, pinned top right of the home screen. */
+.lang-toggle {
+  position: fixed;
+  top: calc(var(--safe-top) + var(--space-3));
+  right: calc(var(--safe-right) + var(--space-3));
+  z-index: 10;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+.lang-opt {
+  min-width: 32px;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-muted);
+  font: var(--text-label);
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.lang-opt:hover { color: var(--ink); }
+.lang-opt.is-on {
+  background: var(--lime);
+  color: var(--on-lime);
+}
+.lang-opt:focus-visible { outline: 2px solid var(--lime); outline-offset: 1px; }
+
+/* Screen changes: a slow crossfade with a slight drift (App.tsx withTransition). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 450ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+::view-transition-old(root) { animation-name: screen-out; }
+::view-transition-new(root) { animation-name: screen-in; }
+@keyframes screen-out { to { opacity: 0; transform: scale(0.985); } }
+@keyframes screen-in { from { opacity: 0; transform: scale(1.015); } }
+
+/* ── Phone fit ────────────────────────────────────────────────────────────
+   On a phone no screen scrolls. Tune, summary and re-check are exactly one
+   screen tall; the affect map is the part that gives way, shrinking to the
+   height that is left. Only an opened "Variables" / "Sound lab" panel may
+   scroll, inside the screen. */
+.checkin { gap: var(--space-4); padding-top: var(--space-4); }
+.checkin .tune-stage { gap: var(--space-4); }
+.checkin .checkin-title { margin: var(--space-2) 0 0; }
+.checkin .choice { padding: var(--space-3) var(--space-4); }
+.checkin .choice-list,
+.checkin .choice-grid { gap: var(--space-2); }
+.checkin .setting { gap: var(--space-4); }
+.checkin .tune-actions { gap: var(--space-2); }
+
+.pv-aura-content:has(> .summary) {
+  height: 100svh;
+  min-height: 0;
+  overflow: hidden;
+}
+.summary {
+  min-height: 0;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.summary > * { flex-shrink: 0; }
+.summary > .affect-map {
+  flex: 1 1 0;
+  flex-shrink: 1;
+  min-height: 160px;
+  max-height: 320px;
+  width: 100%;
+}
+.summary .summary-title { margin: 0; }
+.summary .place-card { padding: var(--space-3); }
+.summary-vars summary { padding: var(--space-1) 0; }
+/* Variables and Sound lab share one row; an opened one takes the full width. */
+.summary-more {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-6);
+}
+.summary-more > .summary-vars { width: auto; }
+.summary-more > .summary-vars[open] { flex-basis: 100%; }
+.summary .place-card { gap: var(--space-1); padding: var(--space-2) var(--space-3); }
+.summary .place-card .place-text { font: var(--text-small); }
+
+/* History on a phone held sideways: two columns, so the feeling map gets the
+   full height on the left and the text, trend and buttons sit on the right. */
+@media (orientation: landscape) and (max-height: 600px) {
+  .history:has(> .history-heat) {
+    width: 100%;
+    max-width: 960px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+    column-gap: var(--space-6);
+    row-gap: var(--space-2);
+    align-items: center;
+    justify-items: center;
+    padding-top: var(--space-2);
+    padding-bottom: var(--space-2);
+  }
+  .history:has(> .history-heat) > * { grid-column: 2; }
+  .history:has(> .history-heat) > .history-heat {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    align-self: stretch;
+    width: 100%;
+    min-height: 0;
+  }
+  .history:has(> .history-heat) > .history-trend {
+    align-self: stretch;
+    min-height: 0;
+  }
+  .history:has(> .history-heat) .history-home { margin-top: 0; }
+  .pv-aura-content:has(> .history) { padding-bottom: max(var(--space-3), var(--safe-bottom)); }
+}
+
+/* First launch: the safety text shares the screen with the mark, so both
+   tighten up to fit a phone without scrolling. */
+.home:has(.safety) .home-center,
+.home:has(.safety) .home-gate { gap: var(--space-4); }
+.home.is-settled:has(.safety) .home-mark { width: 96px; }
+.first-launch:has(.safety) { gap: var(--space-4); padding-top: 0; }
+.safety { gap: var(--space-4); }
+.safety-list { gap: var(--space-2); }
+.summary .summary-title { font-size: clamp(20px, 6.4vw, 28px); line-height: 1.2; }
+.summary .place-actions { flex-wrap: wrap; justify-content: center; }
+.summary-go {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+}
+.summary-go .pv-primary { flex: 0 1 auto; }

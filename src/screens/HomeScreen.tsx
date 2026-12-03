@@ -1,6 +1,5 @@
-import { DEST_LABEL } from '../checkin/questions'
 import { useEffect, useState, type ReactNode } from 'react'
-import type { CheckInResult } from '../checkin/scoring.ts'
+import { useT } from '../i18n/context'
 
 /** How long the splash breathes before settling into the menu (tap skips). */
 export const SPLASH_MS = 2800
@@ -12,8 +11,7 @@ interface HomeScreenProps {
   onSplashDone: () => void
   /** Shown after the splash instead of the menu (first-launch safety). */
   gate?: ReactNode
-  lastCheckIn: CheckInResult | null
-  onTest: () => void
+  onTune: () => void
   onVibrate: () => void
   onHistory: () => void
   topBar: ReactNode
@@ -25,8 +23,9 @@ interface HomeScreenProps {
  * so the change is one continuous movement rather than a cut.
  * The breath is a slow scale and glow (≈ 15/min, no flashes, ≤ 3 Hz rule).
  */
-export function HomeScreen({ splash, onSplashDone, gate, lastCheckIn, onTest, onVibrate, onHistory, topBar }: HomeScreenProps) {
+export function HomeScreen({ splash, onSplashDone, gate, onTune, onVibrate, onHistory, topBar }: HomeScreenProps) {
   const [settled, setSettled] = useState(!splash)
+  const t = useT()
 
   useEffect(() => {
     if (settled) return
@@ -43,10 +42,6 @@ export function HomeScreen({ splash, onSplashDone, gate, lastCheckIn, onTest, on
     onSplashDone()
   }
 
-  const last = lastCheckIn
-    ? `Last check-in: ${DEST_LABEL[lastCheckIn.destination.id]} · ${lastCheckIn.answers.minutes} min · ${formatWhen(lastCheckIn.completedAt)}`
-    : 'No check-in yet: Vibrate starts with the test.'
-
   return (
     <div className={`home ${settled ? 'is-settled' : 'is-splash'}`} onClick={skip}>
       <div className="home-bar" aria-hidden={!settled}>
@@ -60,29 +55,19 @@ export function HomeScreen({ splash, onSplashDone, gate, lastCheckIn, onTest, on
             <img className="pv-logo home-mark" src="/logo.png" alt="" width={764} height={346} />
             <h1 className="pv-wordmark home-wordmark">Plantavibras</h1>
           </div>
-          <nav className="home-menu" aria-label="Main menu" aria-hidden={!settled}>
+          <nav className="home-menu" aria-label={t.home.menu} aria-hidden={!settled}>
             <button type="button" className="pv-primary home-btn" onClick={onVibrate} tabIndex={settled ? 0 : -1}>
-              Vibrate
+              {t.home.vibrate}
             </button>
-            <button type="button" className="pv-quiet home-btn" onClick={onTest} tabIndex={settled ? 0 : -1}>
-              Test
+            <button type="button" className="home-btn home-btn--alt home-btn--tune" onClick={onTune} tabIndex={settled ? 0 : -1}>
+              {t.home.tune}
             </button>
-            <button type="button" className="pv-link home-history" onClick={onHistory} tabIndex={settled ? 0 : -1}>
-              History
+            <button type="button" className="home-btn home-btn--alt home-btn--history" onClick={onHistory} tabIndex={settled ? 0 : -1}>
+              {t.home.journey}
             </button>
-            <p className="pv-small home-last">{last}</p>
           </nav>
         </main>
       )}
     </div>
   )
-}
-
-function formatWhen(iso: string): string {
-  const d = new Date(iso)
-  const today = new Date()
-  const sameDay = d.toDateString() === today.toDateString()
-  return sameDay
-    ? d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-    : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 }

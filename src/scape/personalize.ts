@@ -10,7 +10,7 @@
  */
 
 import {
-  breathBpm,
+  breathRate,
   type CheckInAnswers,
   type CheckInResult,
   type DestinationId,
@@ -19,6 +19,7 @@ import {
   WEATHER_TABLE,
 } from '../checkin/scoring'
 import { heavyScreen, isPractitioner, type Profile, type SleepSound } from '../checkin/profile'
+import { PACER_MAX_START_BPM } from '../breath/pacer'
 import { seedFrom } from './random'
 import type { Pattern } from './patterns'
 import type { ScaleName } from './scales'
@@ -172,12 +173,14 @@ export function personalize(scape: Scape, ctx: PersonalContext, side: 'A' | 'B')
     rain.bandHz *= 1 + 0.15 * knots
     // Open loops: the clutter you bring in.
     pad.voices = LOOP_VOICES[answers.openLoops] ?? pad.voices
-    if (answers.breaths30s) pad.noteSeconds = noteSecondsForBpm(breathBpm(answers.breaths30s))
+    // A breath: each pad note lasts one of the person's own breaths.
+    const rate = breathRate(answers)
+    if (rate) pad.noteSeconds = noteSecondsForBpm(rate)
   } else {
     const preset = LANDSCAPE_PRESETS[answers.landscape]
     pad = { ...pad, ...preset.pad }
     if (!ctx.liveWeather) rain = { ...rain, ...preset.rain }
-    if (answers.breaths30s) pad.noteSeconds = noteSecondsForBpm(DESTINATION_BREATH_BPM[answers.destination])
+    if (breathRate(answers)) pad.noteSeconds = noteSecondsForBpm(DESTINATION_BREATH_BPM[answers.destination])
   }
 
   ;({ pad, rain } = applySleepSound({ pad, rain }, profile?.fallAsleepTo))
@@ -240,9 +243,14 @@ export function tripOptions(result: CheckInResult, profile: Profile | null): Tri
   }
 }
 
-/** Where the pacer starts: the counted rate, else null (the default 12). */
+/**
+ * Where the pacer (and the trip vignette that breathes with it) starts: the
+ * person's tapped or counted rate, no faster than 16 a minute; else null
+ * (the default 12).
+ */
 export function pacerStartFromAnswers(answers: CheckInAnswers): number | null {
-  return answers.breaths30s ? breathBpm(answers.breaths30s) : null
+  const rate = breathRate(answers)
+  return rate ? Math.min(PACER_MAX_START_BPM, rate) : null
 }
 
 export interface VisualOptions {

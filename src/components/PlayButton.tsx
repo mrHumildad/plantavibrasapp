@@ -1,3 +1,5 @@
+import { useT } from '../i18n/context'
+
 interface PlayButtonProps {
   playing: boolean
   disabled?: boolean
@@ -6,13 +8,14 @@ interface PlayButtonProps {
 
 /** The one lime disc per screen. Glows only while playing. */
 export function PlayButton({ playing, disabled, onPress }: PlayButtonProps) {
+  const t = useT()
   return (
     <button
       type="button"
       className={`pv-play${playing ? ' is-playing' : ''}`}
       onClick={onPress}
       disabled={disabled}
-      aria-label={playing ? 'Pause' : 'Play'}
+      aria-label={playing ? t.trip.pause : t.trip.play}
       aria-pressed={playing}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">

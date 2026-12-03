@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  SKIP_DEFAULTS,
+  fillSkipped,
   arousalFromPulse,
   caffeineBoost,
   controlFromLoops,
@@ -108,5 +110,30 @@ describe('scoreCheckIn', () => {
     expect(result.destination).toEqual({ id: 'connect', point: DESTINATIONS.connect })
     expect(DESTINATIONS.connect).toEqual({ valence: 0.6, arousal: 0.3 })
     expect(result.completedAt).toBe('2026-12-02T15:00:00.000Z')
+  })
+})
+
+describe('fillSkipped', () => {
+  it('uses the defaults for every skipped tuner', () => {
+    expect(fillSkipped({})).toEqual(SKIP_DEFAULTS)
+  })
+
+  it('keeps given answers and optional counts, drops empty counts', () => {
+    const a = fillSkipped({ weather: 'storm', minutes: 1, heartbeats10s: 12, breaths30s: 0, caffeine: 0 })
+    expect(a.weather).toBe('storm')
+    expect(a.minutes).toBe(1)
+    expect(a.noise).toBe(SKIP_DEFAULTS.noise)
+    expect(a.heartbeats10s).toBe(12)
+    expect(a.breaths30s).toBeUndefined()
+    expect(a.caffeine).toBe(0)
+  })
+
+  it('keeps a tapped breath rate, leaves it out when skipped', () => {
+    expect(fillSkipped({ breathTapBpm: 11.2 }).breathTapBpm).toBe(11.2)
+    expect('breathTapBpm' in fillSkipped({})).toBe(false)
+  })
+
+  it('never guesses headphones', () => {
+    expect(fillSkipped({}).listening).toBe('speaker')
   })
 })

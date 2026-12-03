@@ -9,6 +9,7 @@ import {
   LANDSCAPE_PRESETS,
   LOOP_VOICES,
   NOISE_RAIN_FLOOR,
+  pacerStartFromAnswers,
   personalize,
   suggestsChest,
   suggestsRest,
@@ -199,5 +200,24 @@ describe('profile storage', () => {
     expect(loadProfile(store)).toEqual({ practicesPerYear: 365, fallAsleepTo: 'sea', screenHours: 8, plants: 12 })
     store.setItem(PROFILE_KEY, JSON.stringify({ version: 1, profile: { practicesPerYear: 3, fallAsleepTo: 'tv', plants: -1 } }))
     expect(loadProfile(store)).toEqual({})
+  })
+})
+
+describe('tapped breath', () => {
+  it('sets A\'s note to one breath and B\'s to the destination\'s', () => {
+    const { a, b } = buildScapes(score({ breathTapBpm: 10, destination: 'calm' }), null)
+    expect(a.pad.noteSeconds).toBeCloseTo(6)
+    expect(b.pad.noteSeconds).toBeCloseTo(60 / DESTINATION_BREATH_BPM.calm)
+  })
+
+  it('starts the pacer (and the vignette) at the tapped rate, no faster than 16', () => {
+    expect(pacerStartFromAnswers({ ...base, breathTapBpm: 9.5 })).toBe(9.5)
+    expect(pacerStartFromAnswers({ ...base, breathTapBpm: 24 })).toBe(16)
+    expect(pacerStartFromAnswers(base)).toBeNull()
+  })
+
+  it('prefers the tap over an old 30 s count', () => {
+    expect(pacerStartFromAnswers({ ...base, breathTapBpm: 9, breaths30s: 7 })).toBe(9)
+    expect(pacerStartFromAnswers({ ...base, breaths30s: 7 })).toBe(14)
   })
 })

@@ -1,3 +1,4 @@
+import { en, type Strings } from '../i18n/en'
 import type { Feeds } from '../scape/scape'
 import type { Coords } from './coords'
 import type { WeatherReading } from './metNorway'
@@ -36,10 +37,10 @@ export function withRealDaylight(base: Feeds, coords: Coords, now: Date): Feeds 
 }
 
 /** "Wind 18 km/h · rain 0.4 mm · 80 % cloud · 12 °C" */
-export function describeWeather(w: WeatherReading): string {
-  const parts = [`Wind ${Math.round(w.windMs * 3.6)} km/h`]
-  parts.push(w.precipMm > 0 ? `rain ${w.precipMm.toFixed(1)} mm` : 'dry')
-  parts.push(`${Math.round(w.cloudPct)} % cloud`)
+export function describeWeather(w: WeatherReading, r: Strings['place']['reading'] = en.place.reading): string {
+  const parts = [r.wind(Math.round(w.windMs * 3.6))]
+  parts.push(w.precipMm > 0 ? r.rain(w.precipMm.toFixed(1)) : r.dry)
+  parts.push(r.cloud(Math.round(w.cloudPct)))
   if (w.temperatureC !== null) parts.push(`${Math.round(w.temperatureC)} °C`)
   return parts.join(' · ')
 }

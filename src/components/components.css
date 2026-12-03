@@ -19,6 +19,21 @@
   background: radial-gradient(closest-side at 50% 28%, var(--aura-tint), transparent);
   transition: background 6s ease;
   --aura-tint: var(--olive);
+  /* A very slow drift so the field feels alive without drawing the eye. */
+  animation: pv-aura-drift 20s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes pv-aura-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  25% { transform: translate3d(4%, 3%, 0) scale(1.05); }
+  50% { transform: translate3d(-3%, 6%, 0) scale(1.02); }
+  75% { transform: translate3d(-5%, 1%, 0) scale(1.07); }
+  100% { transform: translate3d(2%, -3%, 0) scale(1.03); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pv-aura-glow { animation: none; }
 }
 
 [data-quadrant='calm'] > .pv-aura-glow { --aura-tint: var(--teal); }
@@ -35,9 +50,10 @@
   display: flex;
   flex-direction: column;
   padding:
-    max(var(--space-16), env(safe-area-inset-top))
-    var(--space-6)
-    max(var(--space-8), env(safe-area-inset-bottom));
+    var(--safe-top)
+    max(var(--space-6), var(--safe-right))
+    max(var(--space-8), var(--safe-bottom))
+    max(var(--space-6), var(--safe-left));
 }
 
 /* Wordmark: the website h1 */

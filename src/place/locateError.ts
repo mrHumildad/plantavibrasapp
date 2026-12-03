@@ -16,10 +16,4 @@ export function classifyLocateError(err: unknown, secureContext: boolean): Locat
   return 'unavailable'
 }
 
-/** One line for the card: what happened and what the person can do. */
-export const LOCATE_FAILURE_TEXT: Record<LocateFailure, string> = {
-  insecure: 'Location only works on a secure page (https or localhost). Open the app at localhost, then try again.',
-  denied: 'Location is blocked for this page. Allow it in the browser’s site settings (the icon left of the address), then try again.',
-  unavailable: 'This device could not find a position. On a computer, check that the system’s location services are on.',
-  timeout: 'Finding a position took too long.',
-}
+// The card's wording for each failure lives in src/i18n (place.failure).

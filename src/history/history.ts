@@ -25,6 +25,7 @@ import {
   type CheckInAnswers,
   type CheckInResult,
 } from '../checkin/scoring'
+import { TAP_PLAUSIBLE_BPM } from '../breath/pacer'
 
 export const HISTORY_KEY = 'pv.history'
 /**
@@ -91,6 +92,8 @@ export function isAnswers(a: unknown): a is CheckInAnswers {
     oneOf(NOISES, r.noise) &&
     optionalInt(r.heartbeats10s, 1, 40) &&
     optionalInt(r.breaths30s, 1, 30) &&
+    (r.breathTapBpm === undefined ||
+      (typeof r.breathTapBpm === 'number' && r.breathTapBpm >= TAP_PLAUSIBLE_BPM.min && r.breathTapBpm <= TAP_PLAUSIBLE_BPM.max)) &&
     optionalInt(r.caffeine, 0, CAFFEINE_MAX)
   )
 }
@@ -233,4 +236,25 @@ export function moodChanges(entries: HistoryEntry[]): MoodChange[] {
     }
   }
   return out.sort((a, b) => a.at.localeCompare(b.at))
+}
+
+export interface HeatPoints {
+  /** Every check-in's start. */
+  start: AffectPoint[]
+  /** Every check-in's goal. */
+  goal: AffectPoint[]
+  /** Every re-check: where the person landed after a trip. */
+  after: AffectPoint[]
+}
+
+/** The points behind the History heatmaps. */
+export function heatPoints(entries: HistoryEntry[]): HeatPoints {
+  const out: HeatPoints = { start: [], goal: [], after: [] }
+  for (const e of entries) {
+    const r = resultOf(e)
+    out.start.push(r.start)
+    out.goal.push(r.destination.point)
+    for (const t of e.trips) if (t.after) out.after.push(t.after)
+  }
+  return out
 }

@@ -1,4 +1,5 @@
 import type { Ear, HeadphoneTestState } from '../audio/headphoneTest'
+import { useT } from '../i18n/context'
 
 interface HeadphoneStepProps {
   state: HeadphoneTestState
@@ -9,24 +10,25 @@ interface HeadphoneStepProps {
 
 /** AS-8: a short left/right check, then binaural; otherwise the monaural beat. */
 export function HeadphoneStep({ state, onStart, onAnswer, onSpeaker }: HeadphoneStepProps) {
+  const t = useT()
   if (state.status === 'playing' || state.status === 'asking') {
     const round = state.round + 1
     return (
       <section className="hp" aria-live="polite">
         <p className="pv-label">
-          Check {round} of {state.plan.length}
+          {t.headphones.check(round, state.plan.length)}
         </p>
-        <h2 className="hp-title">{state.status === 'playing' ? 'Listen…' : 'Which ear?'}</h2>
+        <h2 className="hp-title">{state.status === 'playing' ? t.headphones.listen : t.headphones.whichEar}</h2>
         <div className="hp-row">
           <button type="button" className="pv-quiet hp-ear" disabled={state.status !== 'asking'} onClick={() => onAnswer('left')}>
-            Left
+            {t.headphones.left}
           </button>
           <button type="button" className="pv-quiet hp-ear" disabled={state.status !== 'asking'} onClick={() => onAnswer('right')}>
-            Right
+            {t.headphones.right}
           </button>
         </div>
         <button type="button" className="pv-link" disabled={state.status !== 'asking'} onClick={() => onAnswer('unsure')}>
-          I can't tell
+          {t.headphones.cantTell}
         </button>
       </section>
     )
@@ -35,17 +37,15 @@ export function HeadphoneStep({ state, onStart, onAnswer, onSpeaker }: Headphone
   const failed = state.status === 'failed'
   return (
     <section className="hp">
-      <h2 className="hp-title">{failed ? 'Not confirmed' : 'Headphones on?'}</h2>
+      <h2 className="hp-title">{failed ? t.headphones.notConfirmed : t.headphones.on}</h2>
       <p className="pv-small hp-text">
-        {failed
-          ? "We couldn't confirm stereo headphones. Check they're on the right way, or use the speaker."
-          : 'A short tone plays in one ear, twice. Tell us which.'}
+        {failed ? t.headphones.failedText : t.headphones.intro}
       </p>
       <button type="button" className="pv-primary" onClick={onStart}>
-        {failed ? 'Try again' : 'Check headphones'}
+        {failed ? t.common.tryAgain : t.headphones.checkBtn}
       </button>
       <button type="button" className="pv-link" onClick={onSpeaker}>
-        Use the speaker (monaural beat)
+        {t.headphones.useSpeaker}
       </button>
     </section>
   )

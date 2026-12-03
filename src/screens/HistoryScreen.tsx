@@ -1,22 +1,20 @@
-import { useState } from 'react'
-import { AffectMap } from '../components/AffectMap'
-import { DEST_LABEL, LANDSCAPE_LABEL, LISTENING_LABEL, WEATHER_LABEL } from '../checkin/questions'
-import { efficiencyWord, tripEfficiency } from '../checkin/recheck'
-import { moodChanges, resultOf, type HistoryEntry, type MoodChange } from '../history/history'
-const QUADRANT_LABEL = { calm: 'Calm', excited: 'Excited', tense: 'Tense', fatigued: 'Fatigued' } as const
+import { useEffect, useState, type CSSProperties } from 'react'
+import { AffectMap, type HeatKind } from '../components/AffectMap'
+import { efficiencyWord } from '../checkin/recheck'
+import { heatPoints, moodChanges, type HistoryEntry, type MoodChange } from '../history/history'
+import { useT, type Strings } from '../i18n/context'
 
 interface HistoryScreenProps {
   entries: HistoryEntry[]
-  onVibrate: (entry: HistoryEntry) => void
-  onDelete: (id: string) => void
   onClear: () => void
+  onHome: () => void
 }
 
-/** "72% · Most of the way" */
-const effText = (e: number) => `${Math.round(e * 100)}% · ${efficiencyWord(e).toLowerCase()}`
+/** "72% · most of the way" */
+const effText = (e: number, t: Strings) => `${Math.round(e * 100)}% · ${efficiencyWord(e, t.recheck.word).toLowerCase()}`
 
-function when(iso: string) {
-  return new Date(iso).toLocaleString(undefined, {
+function when(iso: string, locale: string) {
+  return new Date(iso).toLocaleString(locale, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -27,138 +25,99 @@ function when(iso: string) {
 
 /**
  * The person's own history, newest first: a trend of how trips changed their
- * mood or energy, then every check-in with its trips. Stored on this device
- * only; one entry or everything can be deleted.
+ * mood or energy. Stored on this device only; everything can be deleted.
  */
-export function HistoryScreen({ entries, onVibrate, onDelete, onClear }: HistoryScreenProps) {
+export function HistoryScreen({ entries, onClear, onHome }: HistoryScreenProps) {
   const [confirmClear, setConfirmClear] = useState(false)
+  const t = useT()
+  const h = t.history
   const changes = moodChanges(entries)
   const trips = entries.reduce((n, e) => n + e.trips.length, 0)
 
   return (
     <main className="screen history" aria-labelledby="history-title">
       <h1 id="history-title" className="summary-title">
-        Your history
+        {h.title}
       </h1>
 
       {entries.length === 0 ? (
         <p className="pv-small history-empty">
-          Nothing yet. Each test you take is kept here, with how you felt after the trip.
+          {h.empty}
         </p>
       ) : (
         <>
           <p className="pv-small history-count">
-            {entries.length} check-in{entries.length === 1 ? '' : 's'} · {trips} trip{trips === 1 ? '' : 's'}
+            {h.count(entries.length, trips)}
           </p>
+          <HeatMap entries={entries} />
           <Trend changes={changes} />
-          <ol className="history-list">
-            {entries.map((e) => (
-              <li key={e.id}>
-                <EntryCard entry={e} onVibrate={() => onVibrate(e)} onDelete={() => onDelete(e.id)} />
-              </li>
-            ))}
-          </ol>
         </>
       )}
 
-      <p className="pv-small history-privacy">Kept only on this device. Never sent anywhere.</p>
+      <p className="pv-small history-privacy">{h.privacy}</p>
       {entries.length > 0 &&
         (confirmClear ? (
           <div className="history-confirm" role="alert">
-            <span className="pv-small">Delete all {entries.length} check-ins? This cannot be undone.</span>
+            <span className="pv-small">{h.confirmClear(entries.length)}</span>
             <span className="history-actions">
               <button type="button" className="pv-quiet history-danger" onClick={onClear}>
-                Delete all
+                {h.deleteAll}
               </button>
               <button type="button" className="pv-quiet" onClick={() => setConfirmClear(false)}>
-                Keep
+                {h.keep}
               </button>
             </span>
           </div>
         ) : (
           <button type="button" className="pv-link" onClick={() => setConfirmClear(true)}>
-            Delete all history
+            {h.deleteJourney}
           </button>
         ))}
+
+      <button type="button" className="pv-primary history-home" onClick={onHome}>
+        {t.common.home}
+      </button>
     </main>
   )
 }
 
-function EntryCard({ entry, onVibrate, onDelete }: { entry: HistoryEntry; onVibrate: () => void; onDelete: () => void }) {
-  const [confirm, setConfirm] = useState(false)
-  const result = resultOf(entry)
-  const a = entry.answers
-  const lastAfter = [...entry.trips].reverse().find((t) => t.after)?.after
-  const effOf = (p: NonNullable<typeof lastAfter>) => tripEfficiency(result.start, result.destination.point, p).efficiency
+const HEAT_KINDS: HeatKind[] = ['start', 'goal', 'after']
+
+/** Where check-ins started, what they aimed for and where trips landed, as density on the feeling map. */
+function HeatMap({ entries }: { entries: HistoryEntry[] }) {
+  const [shown, setShown] = useState<HeatKind | 'all'>('all')
+  const t = useT()
+  const HEAT_LABEL = t.history.heat
+  const pts = heatPoints(entries)
+  const kinds = shown === 'all' ? HEAT_KINDS : [shown]
+  const layers = kinds.filter((k) => pts[k].length > 0).map((k) => ({ kind: k, points: pts[k] }))
+  const count = (k: HeatKind) => pts[k].length
 
   return (
-    <details className="history-entry">
-      <summary>
-        <span className="history-when">{when(entry.id)}</span>
-        <span className="history-route">
-          {QUADRANT_LABEL[result.startQuadrant]} → {DEST_LABEL[a.destination]} · {a.minutes} min
-        </span>
-        <span className="history-meta">
-          {entry.trips.length === 0
-            ? 'no trip yet'
-            : `${entry.trips.length} trip${entry.trips.length === 1 ? '' : 's'}`}
-          {lastAfter && ` · ${Math.round(effOf(lastAfter) * 100)}% efficiency`}
-        </span>
-      </summary>
-      <div className="history-body">
-        <AffectMap
-          className="affect-map--small"
-          start={result.start}
-          destination={result.destination.point}
-          destinationLabel={DEST_LABEL[a.destination]}
-          reached={lastAfter}
-        />
-        <table className="vars vars--compact">
-          <tbody>
-            <tr><th>weather</th><td>{WEATHER_LABEL[a.weather]}</td></tr>
-            <tr><th>tight</th><td>{a.tight.length ? a.tight.join(', ') : 'nowhere'}</td></tr>
-            <tr><th>slept</th><td>{a.sleepHours} h</td></tr>
-            <tr><th>open loops</th><td>{a.openLoops === 15 ? '15+' : a.openLoops}</td></tr>
-            <tr><th>landscape</th><td>{LANDSCAPE_LABEL[a.landscape]}</td></tr>
-            <tr><th>listening</th><td>{LISTENING_LABEL[a.listening]}</td></tr>
-          </tbody>
-        </table>
-        {entry.trips.length > 0 && (
-          <table className="vars vars--compact history-trips">
-            <thead>
-              <tr><th>trip</th><th>efficiency</th></tr>
-            </thead>
-            <tbody>
-              {entry.trips.map((t) => (
-                <tr key={t.at}>
-                  <th>{when(t.at)}</th>
-                  <td>{t.after ? effText(effOf(t.after)) : 'no re-check'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <div className="history-actions">
-          <button type="button" className="pv-primary" onClick={onVibrate}>
-            Vibrate with this
+    <figure className="history-heat">
+      <div className="history-toggle" role="radiogroup" aria-label={t.history.heatmap}>
+        {(['all', ...HEAT_KINDS] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="radio"
+            aria-checked={shown === k}
+            className={`pv-quiet${shown === k ? ' is-on' : ''}`}
+            onClick={() => setShown(k)}
+          >
+            {k === 'all' ? t.history.all : HEAT_LABEL[k]}
           </button>
-          {confirm ? (
-            <>
-              <button type="button" className="pv-quiet history-danger" onClick={onDelete}>
-                Delete
-              </button>
-              <button type="button" className="pv-quiet" onClick={() => setConfirm(false)}>
-                Keep
-              </button>
-            </>
-          ) : (
-            <button type="button" className="pv-link" onClick={() => setConfirm(true)}>
-              Delete this
-            </button>
-          )}
-        </div>
+        ))}
       </div>
-    </details>
+      <AffectMap heat={layers} />
+      <figcaption className="history-heat-legend pv-small">
+        {kinds.map((k) => (
+          <span key={k} className={`hh-key hh-key--${k}`}>
+            <i aria-hidden="true" /> {HEAT_LABEL[k]} · {count(k)}
+          </span>
+        ))}
+      </figcaption>
+    </figure>
   )
 }
 
@@ -167,6 +126,7 @@ const H = 130
 const PAD_X = 22
 const PAD_Y = 12
 const SHOWN = 24
+const REPLAY_MS = 10_000
 
 type TrendItem = 'efficiency' | 'valence' | 'arousal'
 
@@ -177,22 +137,19 @@ type TrendItem = 'efficiency' | 'valence' | 'arousal'
  */
 const TREND: Record<
   TrendItem,
-  { label: string; pair: (c: MoodChange) => [number, number]; better: (c: MoodChange) => boolean; ticks: [number, string][] }
+  { pair: (c: MoodChange) => [number, number]; better: (c: MoodChange) => boolean; ticks: [number, string][] }
 > = {
   efficiency: {
-    label: 'Efficiency',
     pair: (c) => [0, c.efficiency.efficiency],
     better: (c) => c.efficiency.efficiency > 0,
     ticks: [[-1, '−100'], [0, '0'], [1, '100']],
   },
   valence: {
-    label: 'Mood',
     pair: (c) => [c.start.valence, c.after.valence],
     better: (c) => Math.abs(c.after.valence - c.goal.valence) < Math.abs(c.start.valence - c.goal.valence),
     ticks: [[-1, '−'], [0, '0'], [1, '+']],
   },
   arousal: {
-    label: 'Energy',
     pair: (c) => [c.start.arousal, c.after.arousal],
     better: (c) => Math.abs(c.after.arousal - c.goal.arousal) < Math.abs(c.start.arousal - c.goal.arousal),
     ticks: [[-1, '−'], [0, '0'], [1, '+']],
@@ -202,19 +159,25 @@ const TREND: Record<
 /** One bar per trip with a re-check: from before to after. Lime: closer to the goal. */
 function Trend({ changes }: { changes: MoodChange[] }) {
   const [item, setItem] = useState<TrendItem>('efficiency')
+  // Replays the grow animation every REPLAY_MS by remounting the chart.
+  const [cycle, setCycle] = useState(0)
+  const tr = useT()
+  useEffect(() => {
+    const id = setInterval(() => setCycle((n) => n + 1), REPLAY_MS)
+    return () => clearInterval(id)
+  }, [item])
   if (changes.length === 0) {
-    return <p className="pv-small">Place yourself on the map after a trip to see how trips move you.</p>
+    return <p className="pv-small">{tr.history.trendEmpty}</p>
   }
   const t = TREND[item]
+  const label = (k: TrendItem) => tr.history.trend[k]
   const shown = changes.slice(-SHOWN)
   const step = (W - PAD_X * 2) / Math.max(shown.length, 1)
   const y = (v: number) => PAD_Y + ((1 - v) / 2) * (H - PAD_Y * 2)
-  const better = shown.filter(t.better).length
-  const mean = Math.round((shown.reduce((n, c) => n + c.efficiency.efficiency, 0) / shown.length) * 100)
 
   return (
     <figure className="history-trend">
-      <div className="history-toggle" role="radiogroup" aria-label="Show">
+      <div className="history-toggle" role="radiogroup" aria-label={tr.history.show}>
         {(Object.keys(TREND) as TrendItem[]).map((k) => (
           <button
             key={k}
@@ -224,11 +187,11 @@ function Trend({ changes }: { changes: MoodChange[] }) {
             className={`pv-quiet${item === k ? ' is-on' : ''}`}
             onClick={() => setItem(k)}
           >
-            {TREND[k].label}
+            {label(k)}
           </button>
         ))}
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${t.label} before and after each trip`}>
+      <svg key={`${item}-${cycle}`} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tr.history.trendAria(label(item))}>
         {t.ticks.map(([v, label]) => (
           <g key={v}>
             <line x1={PAD_X} x2={W - PAD_X} y1={y(v)} y2={y(v)} className="ht-grid" />
@@ -240,20 +203,18 @@ function Trend({ changes }: { changes: MoodChange[] }) {
           const [b, a] = t.pair(c)
           const cls = a === b ? 'ht-same' : t.better(c) ? 'ht-up' : 'ht-down'
           return (
-            <g key={c.at} className={cls}>
-              <title>{`${when(c.at)}: ${effText(c.efficiency.efficiency)}`}</title>
-              <line x1={x} x2={x} y1={y(b)} y2={y(a)} className="ht-bar" />
+            <g key={c.at} className={cls} style={{ '--i': i } as CSSProperties}>
+              <title>{`${when(c.at, tr.locale)}: ${effText(c.efficiency.efficiency, tr)}`}</title>
+              <line x1={x} x2={x} y1={y(b)} y2={y(a)} pathLength={1} className="ht-bar" />
+              {a !== b && (
+                <line x1={x} x2={x} y1={y(b)} y2={y(a)} pathLength={1} className="ht-flow" />
+              )}
               <circle cx={x} cy={y(b)} r="3" className="ht-before" />
               <circle cx={x} cy={y(a)} r="4" className="ht-after" />
             </g>
           )
         })}
       </svg>
-      <figcaption className="pv-small">
-        {item === 'efficiency'
-          ? `Average efficiency ${mean}% over the last ${shown.length} trip${shown.length === 1 ? '' : 's'}.`
-          : `Ring: start. Dot: after. ${better} of the last ${shown.length} trip${shown.length === 1 ? '' : 's'} moved ${item === 'valence' ? 'mood' : 'energy'} toward the goal.`}
-      </figcaption>
     </figure>
   )
 }

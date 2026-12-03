@@ -3,6 +3,7 @@ import type { AffectPoint } from '../audio/tone'
 import { efficiencyWord, tripEfficiency, type TripEfficiency } from '../checkin/recheck'
 import { quadrantOf, type CheckInResult } from '../checkin/scoring'
 import { AffectMap } from '../components/AffectMap'
+import { useT } from '../i18n/context'
 
 interface RecheckScreenProps {
   checkIn: CheckInResult
@@ -12,7 +13,6 @@ interface RecheckScreenProps {
   onResult?: (after: AffectPoint) => void
 }
 
-const QUADRANT_LABEL = { calm: 'Calm', excited: 'Excited', tense: 'Tense', fatigued: 'Fatigued' } as const
 /** When the efficiency number starts counting, so it lands after the route has drawn. */
 const COUNT_DELAY_MS = 1900
 const COUNT_MS = 1100
@@ -26,6 +26,7 @@ export function RecheckScreen({ checkIn, destinationLabel, onAgain, onResult }: 
   const [picked, setPicked] = useState<AffectPoint | null>(null)
   const [result, setResult] = useState<TripEfficiency | null>(null)
   const revealed = result !== null
+  const t = useT()
 
   function confirm() {
     if (!picked) return
@@ -36,12 +37,10 @@ export function RecheckScreen({ checkIn, destinationLabel, onAgain, onResult }: 
   return (
     <main className={`screen summary recheck${revealed ? ' is-revealed' : ''}`} aria-labelledby="recheck-title">
       <h1 id="recheck-title" className="summary-title">
-        {revealed ? `After ${checkIn.answers.minutes} min toward ${destinationLabel}` : 'Where are you now?'}
+        {revealed ? t.recheck.after(checkIn.answers.minutes, destinationLabel) : t.recheck.where}
       </h1>
       <p className="pv-small recheck-hint">
-        {revealed
-          ? 'Ring: where you started. Teal: the goal. Lime: you now.'
-          : 'Touch the map where you feel you are. Drag to adjust.'}
+        {revealed ? t.recheck.legend : t.recheck.touch}
       </p>
 
       <AffectMap
@@ -58,17 +57,17 @@ export function RecheckScreen({ checkIn, destinationLabel, onAgain, onResult }: 
         <Efficiency result={result} />
       ) : (
         <p className="recheck-where" aria-live="polite">
-          {picked ? QUADRANT_LABEL[quadrantOf(picked)] : ' '}
+          {picked ? t.quadrant[quadrantOf(picked)] : ' '}
         </p>
       )}
 
       {revealed ? (
         <button type="button" className="pv-primary" onClick={onAgain}>
-          Back to menu
+          {t.recheck.backToMenu}
         </button>
       ) : (
         <button type="button" className="pv-primary" disabled={!picked} onClick={confirm}>
-          This is me
+          {t.recheck.thisIsMe}
         </button>
       )}
     </main>
@@ -98,27 +97,29 @@ function Efficiency({ result }: { result: TripEfficiency }) {
   const pct = Math.round(result.efficiency * 100)
   const shown = Math.round(useCountUp(pct))
   const along = Math.round(Math.max(-1, Math.min(2, result.progress)) * 100)
+  const t = useT()
+  const word = efficiencyWord(result.efficiency, t.recheck.word)
   return (
-    <section className="recheck-eff" aria-label={`Session efficiency ${pct} percent. ${efficiencyWord(result.efficiency)}.`}>
+    <section className="recheck-eff" aria-label={t.recheck.effAria(pct, word)}>
       <div className="recheck-eff-num" aria-hidden="true">
         {shown}
         <span className="recheck-eff-unit">%</span>
       </div>
-      <div className="pv-label recheck-eff-label">Efficiency · {efficiencyWord(result.efficiency)}</div>
+      <div className="pv-label recheck-eff-label">{t.recheck.efficiency} · {word}</div>
       <div className="recheck-eff-bar" aria-hidden="true">
         <span style={{ width: `${Math.max(0, pct)}%` }} />
       </div>
       <dl className="recheck-eff-stats">
         <div>
-          <dt>along the route</dt>
+          <dt>{t.recheck.along}</dt>
           <dd>{along}%</dd>
         </div>
         <div>
-          <dt>moved</dt>
+          <dt>{t.recheck.moved}</dt>
           <dd>{result.moved.toFixed(2)}</dd>
         </div>
         <div>
-          <dt>left to goal</dt>
+          <dt>{t.recheck.leftToGoal}</dt>
           <dd>{result.remaining.toFixed(2)}</dd>
         </div>
       </dl>

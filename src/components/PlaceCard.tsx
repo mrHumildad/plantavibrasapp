@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { formatCoords, type Coords } from '../place/coords'
-import { LOCATE_FAILURE_TEXT } from '../place/locateError'
-import { MET_ATTRIBUTION, MET_ATTRIBUTION_URL, type WeatherReading } from '../place/metNorway'
+import { MET_ATTRIBUTION_URL, type WeatherReading } from '../place/metNorway'
+import { useT } from '../i18n/context'
 import { describeWeather } from '../place/placeFeeds'
 import { usePlaceFeeds } from '../place/usePlaceFeeds'
 
@@ -17,6 +17,8 @@ interface PlaceCardProps {
 export function PlaceCard({ onPlace }: PlaceCardProps) {
   const { status, request, skip } = usePlaceFeeds()
   const sent = useRef<unknown>(null)
+  const t = useT()
+  const p = t.place
 
   useEffect(() => {
     if (sent.current === status) return
@@ -28,7 +30,7 @@ export function PlaceCard({ onPlace }: PlaceCardProps) {
 
   const retry = (
     <button type="button" className="pv-link" onClick={request}>
-      Try again
+      {t.common.tryAgain}
     </button>
   )
 
@@ -37,34 +39,34 @@ export function PlaceCard({ onPlace }: PlaceCardProps) {
     case 'idle':
       body = (
         <>
-          <p className="place-text">Shape the sound with the weather where you are?</p>
-          <p className="place-note">Approximate location only (about 10 km). Never stored.</p>
+          <p className="place-text">{p.ask}</p>
+          <p className="place-note">{p.privacy}</p>
           <div className="place-actions">
             <button type="button" className="pv-quiet" onClick={request}>
-              Use my location
+              {p.use}
             </button>
             <button type="button" className="pv-link" onClick={skip}>
-              Not now
+              {p.notNow}
             </button>
           </div>
         </>
       )
       break
     case 'locating':
-      body = <p className="place-text">Finding where you are…</p>
+      body = <p className="place-text">{p.locating}</p>
       break
     case 'fetching':
-      body = <p className="place-text">Reading the weather near {formatCoords(status.coords)}…</p>
+      body = <p className="place-text">{p.fetching(formatCoords(status.coords))}</p>
       break
     case 'ready':
       body = (
         <>
           <p className="place-text">
-            <span className="pv-dot today" aria-hidden="true" /> Near {formatCoords(status.coords)}
+            <span className="pv-dot today" aria-hidden="true" /> {p.near(formatCoords(status.coords))}
           </p>
-          <p className="place-reading">{describeWeather(status.weather)}</p>
+          <p className="place-reading">{describeWeather(status.weather, p.reading)}</p>
           <a className="place-note" href={MET_ATTRIBUTION_URL} target="_blank" rel="noreferrer">
-            {MET_ATTRIBUTION}
+            {p.attribution}
           </a>
         </>
       )
@@ -72,7 +74,7 @@ export function PlaceCard({ onPlace }: PlaceCardProps) {
     case 'offline':
       body = (
         <>
-          <p className="place-text">No weather reading right now. Daylight is real; rain and wind are imagined.</p>
+          <p className="place-text">{p.offline}</p>
           {retry}
         </>
       )
@@ -80,8 +82,10 @@ export function PlaceCard({ onPlace }: PlaceCardProps) {
     case 'failed':
       body = (
         <>
-          <p className="place-text">{LOCATE_FAILURE_TEXT[status.reason]} The weather stays imagined.</p>
-          {status.detail && <p className="place-note">Browser said: {status.detail}</p>}
+          <p className="place-text">
+            {p.failure[status.reason]} {p.staysImagined}
+          </p>
+          {status.detail && <p className="place-note">{p.browserSaid(status.detail)}</p>}
           {retry}
         </>
       )
@@ -89,14 +93,14 @@ export function PlaceCard({ onPlace }: PlaceCardProps) {
     case 'skipped':
       body = (
         <button type="button" className="pv-link" onClick={request}>
-          Use the weather where you are
+          {p.useWeather}
         </button>
       )
       break
   }
 
   return (
-    <section className="place-card" aria-live="polite" aria-label="Weather where you are">
+    <section className="place-card" aria-live="polite" aria-label={p.card}>
       {body}
     </section>
   )

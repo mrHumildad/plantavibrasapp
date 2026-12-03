@@ -1,5 +1,13 @@
 {
   "appId": "com.plantavibras.app",
   "appName": "Plantavibras",
-  "webDir": "dist"
+  "webDir": "dist",
+  "backgroundColor": "#032201",
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "DARK",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
 }

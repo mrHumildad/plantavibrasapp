@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { PACER_START_BPM, rateFromTaps, TAP_MIN, type TapResult } from '../breath/pacer'
+import { useT } from '../i18n/context'
 
 interface BreathTapProps {
   /** Current start rate, breaths/min. */
@@ -21,6 +22,7 @@ export function BreathTap({ startBpm, onMatched }: BreathTapProps) {
   const [taps, setTaps] = useState<number[]>([])
   const [result, setResult] = useState<TapResult>({ status: 'need-more', taps: 0 })
   const [matched, setMatched] = useState<number | null>(null)
+  const t = useT()
 
   function tap() {
     const next = [...taps, performance.now()]
@@ -46,34 +48,34 @@ export function BreathTap({ startBpm, onMatched }: BreathTapProps) {
       <p className="pv-small breath-match">
         {matched !== null ? (
           <>
-            You breathe about {round(matched)} times a minute
-            {round(matched) !== round(startBpm) && `; the guide starts at ${round(startBpm)}`}.{' '}
+            {t.breath.youBreathe(round(matched))}
+            {round(matched) !== round(startBpm) && t.breath.guideStarts(round(startBpm))}.{' '}
           </>
         ) : (
-          <>Starts at {PACER_START_BPM} a minute. </>
+          <>{t.breath.startsAt(PACER_START_BPM)} </>
         )}
         <button type="button" className="pv-link" onClick={start}>
-          {matched !== null ? 'Tap again' : 'Match my breath'}
+          {matched !== null ? t.breath.tapAgain : t.breath.match}
         </button>
       </p>
     )
   }
 
   const count = result.status === 'need-more' ? result.taps : taps.length
-  let hint = `Breathe as you are now. Tap each time you start to breathe in (${Math.min(count, TAP_MIN)} of ${TAP_MIN}).`
-  if (result.status === 'unsteady') hint = 'Those taps were uneven. Keep tapping at each in-breath.'
-  if (result.status === 'implausible') hint = 'That does not look like breathing. Tap once per in-breath.'
+  let hint = t.breath.tapHint(Math.min(count, TAP_MIN), TAP_MIN)
+  if (result.status === 'unsteady') hint = t.breath.unsteady
+  if (result.status === 'implausible') hint = t.breath.implausible
 
   return (
     <div className="breath-tap">
       <button type="button" className="breath-tap-pad" onClick={tap}>
-        Tap as you breathe in
+        {t.breath.padLabel}
       </button>
       <p className="pv-small" aria-live="polite">
         {hint}
       </p>
       <button type="button" className="pv-link" onClick={() => setOpen(false)}>
-        Cancel
+        {t.common.cancel}
       </button>
     </div>
   )

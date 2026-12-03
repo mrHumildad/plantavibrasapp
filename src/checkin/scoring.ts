@@ -66,7 +66,10 @@ export interface CheckInAnswers {
   noise: Noise
   /** Optional body counts (health data: on this device only). */
   heartbeats10s?: number
+  /** Older check-ins: breaths counted in 30 s. New tunes tap instead (breathTapBpm). */
   breaths30s?: number
+  /** Breaths a minute from the breath tuner's taps (one decimal). */
+  breathTapBpm?: number
   /** Coffees, teas or mate so far today (4 = 4 or more). */
   caffeine?: number
 }
@@ -150,6 +153,15 @@ export function pulseBpm(heartbeats10s: number): number {
   return heartbeats10s * 6
 }
 
+/**
+ * The person's breathing rate, breaths a minute: tapped on the breath tuner,
+ * or counted on older check-ins; null when skipped.
+ */
+export function breathRate(answers: Pick<CheckInAnswers, 'breathTapBpm' | 'breaths30s'>): number | null {
+  if (answers.breathTapBpm) return answers.breathTapBpm
+  return answers.breaths30s ? breathBpm(answers.breaths30s) : null
+}
+
 /** Breaths a minute from a 30-second count. */
 export function breathBpm(breaths30s: number): number {
   return breaths30s * 2
@@ -201,4 +213,33 @@ export function scoreCheckIn(answers: CheckInAnswers, now: Date = new Date()): C
     destination: { id: answers.destination, point: DESTINATIONS[answers.destination] },
     completedAt: now.toISOString(),
   }
+}
+
+/**
+ * What a skipped tuner counts as: a middling, unremarkable answer. Listening
+ * falls back to the speaker, so nothing binaural plays on a guess (AS-8).
+ */
+export const SKIP_DEFAULTS: Omit<CheckInAnswers, 'heartbeats10s' | 'breaths30s' | 'breathTapBpm' | 'caffeine'> = {
+  weather: 'overcast',
+  tight: [],
+  sleepHours: 7,
+  openLoops: 3,
+  destination: 'calm',
+  landscape: 'forest',
+  minutes: 10,
+  listening: 'speaker',
+  noise: 'murmur',
+}
+
+/** Fill every skipped required answer with its default; optional counts stay out when skipped. */
+export function fillSkipped(draft: Partial<CheckInAnswers>): CheckInAnswers {
+  const answers: CheckInAnswers = { ...SKIP_DEFAULTS }
+  for (const key of Object.keys(SKIP_DEFAULTS) as (keyof typeof SKIP_DEFAULTS)[]) {
+    if (draft[key] !== undefined) (answers as unknown as Record<string, unknown>)[key] = draft[key]
+  }
+  if (draft.heartbeats10s) answers.heartbeats10s = draft.heartbeats10s
+  if (draft.breaths30s) answers.breaths30s = draft.breaths30s
+  if (draft.breathTapBpm) answers.breathTapBpm = draft.breathTapBpm
+  if (draft.caffeine !== undefined) answers.caffeine = draft.caffeine
+  return answers
 }

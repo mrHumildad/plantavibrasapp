@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { USER_GAIN_MAX_DB, USER_GAIN_MIN_DB } from '../audio/limits'
 import { effectiveBeatHz, effectiveCarrierHz } from '../audio/tone'
 import { useSoundCore, type SoundPlan } from '../audio/useSoundCore'
+import type { BreathState } from '../breath/pacer'
 import { quadrantOf } from '../checkin/scoring'
 import { Aura } from '../components/Aura'
 import { PlayButton } from '../components/PlayButton'
@@ -11,6 +12,7 @@ import { loadTripVisual, saveTripVisual, type TripVisual } from '../trip/visualC
 import type { VisualOptions } from '../scape/personalize'
 import type { Scape } from '../scape/scape'
 import { HeadphoneStep } from './HeadphoneStep'
+import { useT } from '../i18n/context'
 
 // Three.js is only fetched when the tunnel is chosen.
 const TunnelCanvas = lazy(() => import('../components/TunnelCanvas').then((m) => ({ default: m.TunnelCanvas })))
@@ -27,6 +29,54 @@ interface ListenScreenProps {
   onSessionEnd?: () => void
   initialGainDb: number
   onGainCommit: (db: number) => void
+}
+
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/**
+ * The trip's dreamy rim, breathing with the pacer: the person's own rate from
+ * the breath tuner at first, gliding toward the destination's. Transform and
+ * opacity are written straight onto the rim's own layer each frame (no React
+ * render, no style var to cascade), and only while playing: paused, the rim
+ * holds still. Before the first play: the slow default drift. Breaths are at
+ * most 16 a minute, far from any flash limit.
+ */
+function BreathVignette({ breathNow, playing }: { breathNow: () => BreathState | null; playing: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const rimRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    const rim = rimRef.current
+    if (!el || !rim || !playing || reducedMotion()) return
+    let raf = 0
+    let last = -1
+    const frame = () => {
+      const b = breathNow()
+      const paced = b !== null
+      if (el.classList.contains('is-paced') !== paced) el.classList.toggle('is-paced', paced)
+      if (b) {
+        // Three decimals is finer than a pixel of scale; skip identical frames.
+        const f = Math.round(b.fullness * 1000) / 1000
+        if (f !== last) {
+          last = f
+          rim.style.transform = `scale(${(0.99 + 0.05 * f).toFixed(4)})`
+          rim.style.opacity = (1 - 0.3 * f).toFixed(3)
+        }
+      } else if (last !== -1) {
+        last = -1
+        rim.style.transform = ''
+        rim.style.opacity = ''
+      }
+      raf = requestAnimationFrame(frame)
+    }
+    raf = requestAnimationFrame(frame)
+    return () => cancelAnimationFrame(raf)
+  }, [breathNow, playing])
+  return (
+    <div ref={ref} className="trip-vignette" aria-hidden="true">
+      <div ref={rimRef} className="trip-vignette-rim" />
+    </div>
+  )
 }
 
 function formatMinutes(seconds: number) {
@@ -50,6 +100,7 @@ export function ListenScreen({
   onGainCommit,
 }: ListenScreenProps) {
   const core = useSoundCore(initialGainDb, plan)
+  const t = useT()
   const { session, listenMode, tone, position } = core
   const mode = listenMode ?? 'binaural'
   const beat = effectiveBeatHz(mode, tone.beatHz)
@@ -81,13 +132,13 @@ export function ListenScreen({
 
   return (
     <Aura quadrant={here ? quadrantOf(here) : undefined}>
-      {listenMode && !ended && s && visual === 'tunnel' && route && (
+      {listenMode && s && visual === 'tunnel' && route && (
         <Suspense fallback={null}>
           <TunnelCanvas
             from={route.start}
             to={route.destination}
             progress={position?.progress ?? 0}
-            playing={core.playing}
+            playing={core.playing || ended}
             seed={look?.seed ?? plan.seed ?? 1}
             look={look}
             subscribeNotes={core.subscribeNotes}
@@ -95,18 +146,23 @@ export function ListenScreen({
           />
         </Suspense>
       )}
-      {listenMode && !ended && s && (visual === 'planets' || !route) && (
+      {listenMode && s && (visual === 'planets' || !route) && (
         <TripCanvas
           scape={s}
           mix={core.mix}
           from={fromQ}
           to={toQ}
-          playing={core.playing}
+          playing={core.playing || ended}
           seed={look?.seed ?? plan.seed ?? 1}
           look={look}
           subscribeNotes={core.subscribeNotes}
         />
       )}
+      {/* Dreamy edge: the scene blurs and sinks to black at the rim. The logo sits above it. */}
+      {listenMode && s && <BreathVignette breathNow={core.breathNow} playing={core.playing} />}
+      {/* While the controls show (before play, at the end, or called back by the logo)
+          the scene dims so they stay readable; it lifts again in immersive mode. */}
+      {listenMode && s && <div className={`trip-dim${immersive ? '' : ' is-on'}`} aria-hidden="true" />}
       <main className={`listen-main listen-fade${immersive ? ' is-faded' : ''}`} inert={immersive}>
         {!listenMode ? (
           <HeadphoneStep
@@ -116,17 +172,14 @@ export function ListenScreen({
             onSpeaker={core.chooseMonaural}
           />
         ) : ended ? (
-          <section className="arrived">
-            <h1 className="arrived-title">You have arrived</h1>
-            <p className="pv-small">Two quick questions to see how you feel now.</p>
-            <button type="button" className="pv-primary" onClick={onArrive}>
-              How do you feel now?
-            </button>
-          </section>
+          // The visuals keep drifting; one button on to the re-check.
+          <button type="button" className="pv-primary" onClick={onArrive}>
+            {t.trip.end}
+          </button>
         ) : (
           <>
             {/* Breathing circle (BreathGuide) is off for now. */}
-            <ToneReadout label="Beat" value={beat.toFixed(1)} unit="Hz" detail={`carrier ${Math.round(carrier)} Hz`} />
+            <ToneReadout label={t.trip.beat} value={beat.toFixed(1)} unit="Hz" detail={t.trip.carrier(Math.round(carrier))} />
             <PlayButton
               playing={core.playing}
               disabled={session.state === 'fading'}
@@ -140,14 +193,14 @@ export function ListenScreen({
               }}
             />
             <p className="pv-small">
-              {sessionLive ? `${formatMinutes(session.remainingSeconds)} left` : `${plan.minutes}-minute trip to ${destinationLabel}`}
+              {sessionLive ? t.trip.left(formatMinutes(session.remainingSeconds)) : t.trip.planned(plan.minutes, destinationLabel)}
             </p>
             <div className="listen-controls">
               <button type="button" className="pv-quiet" aria-pressed={core.muted} onClick={core.toggleMute}>
-                {core.muted ? 'Unmute' : 'Mute'}
+                {core.muted ? t.trip.unmute : t.trip.mute}
               </button>
               <label className="listen-level">
-                <span className="visually-hidden">Level</span>
+                <span className="visually-hidden">{t.trip.level}</span>
                 <input
                   type="range"
                   min={USER_GAIN_MIN_DB}
@@ -165,12 +218,15 @@ export function ListenScreen({
                 type="button"
                 className="pv-quiet"
                 onClick={toggleVisual}
-                aria-label={`Visuals: ${visual === 'planets' ? 'planets' : 'tunnel'}. Switch to ${visual === 'planets' ? 'tunnel' : 'planets'}`}
+                aria-label={t.trip.visualsAria(
+                  visual === 'planets' ? t.trip.planets : t.trip.tunnel,
+                  visual === 'planets' ? t.trip.tunnel : t.trip.planets,
+                )}
               >
-                {visual === 'planets' ? 'Planets' : 'Tunnel'}
+                {visual === 'planets' ? t.trip.planets : t.trip.tunnel}
               </button>
               <button type="button" className="pv-quiet" onClick={onHome}>
-                Home
+                {t.common.home}
               </button>
             </div>
           </>
@@ -187,7 +243,7 @@ export function ListenScreen({
           type="button"
           className={`listen-logo${core.playing ? ' is-shown' : ''}`}
           inert={!core.playing}
-          aria-label={immersive ? 'Show controls' : 'Hide controls'}
+          aria-label={immersive ? t.trip.showControls : t.trip.hideControls}
           aria-pressed={!immersive}
           onClick={() => setControlsHidden(!controlsHidden)}
         >

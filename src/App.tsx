@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { toneForPoint } from './audio/tone.ts'
 import { usesHeadphones, type CheckInResult } from './checkin/scoring.ts'
-import { DEST_LABEL } from './checkin/questions.ts'
 import { loadProfile, saveProfile, heavyScreen, type Profile } from './checkin/profile.ts'
 import { Aura } from './components/Aura.tsx'
 import { Wordmark } from './components/Wordmark.tsx'
-import { CheckInScreen } from './screens/CheckInScreen.tsx'
+import { TuneScreen } from './screens/TuneScreen.tsx'
 import { CheckInSummary } from './screens/CheckInSummary.tsx'
 import { ListenScreen } from './screens/ListenScreen.tsx'
 import { createPacerPlan, pacerRecommended } from './breath/pacer.ts'
@@ -17,14 +17,13 @@ import {
   addCheckIn,
   addTrip,
   clearHistory,
-  deleteEntry,
   loadHistory,
   resultOf,
   setLastTripAfter,
   type HistoryEntry,
 } from './history/history.ts'
+import { makeMockHistory } from './history/mockHistory.ts'
 import { loadFirstListen, saveFirstListen, type FirstListen } from './safety/firstListen.ts'
-import { applyTheme, initialTheme, nextTheme, saveTheme, type Theme } from './theme/theme.ts'
 import { createTripPlan } from './trip/tripPlan.ts'
 import { scapeFromPoint, type Feeds, type Scape } from './scape/scape.ts'
 import {
@@ -42,24 +41,39 @@ import { PlaceCard } from './components/PlaceCard.tsx'
 import type { Coords } from './place/coords.ts'
 import type { WeatherReading } from './place/metNorway.ts'
 import { feedsFromPlace, withRealDaylight } from './place/placeFeeds.ts'
+import { LangToggle } from './i18n/i18n.tsx'
+import { useT } from './i18n/context.ts'
 import './App.css'
 
-type Stage = 'home' | 'history' | 'checkin' | 'summary' | 'trip' | 'recheck'
+type Stage = 'home' | 'history' | 'tune' | 'summary' | 'trip' | 'recheck'
+
+/**
+ * Screen changes crossfade (View Transitions, styled in App.css). Where the
+ * browser lacks them, or motion is reduced, the change is instant.
+ */
+function withTransition(update: () => void) {
+  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (reduce || typeof document === 'undefined' || !document.startViewTransition) return update()
+  document.startViewTransition(() => flushSync(update))
+}
 
 /**
  * Splash → (first launch: safety) → menu.
- * Menu: Test = check in → route → trip → re-check; Vibrate = straight to the
- * trip with the last check-in (or the test, if there is none yet).
+ * Menu: Tune = check in → route → trip → re-check; Vibrate = straight to the
+ * trip with the last check-in (or Tune, if there is none yet).
  * Every check-in, its trips and re-checks go to the on-device history
  * (history.ts), which the person can review and delete from the menu.
  */
 export default function App() {
-  const [theme, setTheme] = useState<Theme>(initialTheme)
+  const t = useT()
   const [firstListen, setFirstListen] = useState<FirstListen>(() => loadFirstListen())
-  const [stage, setStage] = useState<Stage>('home')
+  const [stage, setStageNow] = useState<Stage>('home')
+  const setStage = (next: Stage) => withTransition(() => setStageNow(next))
   const [splash, setSplash] = useState(true)
   const endSplash = useCallback(() => setSplash(false), [])
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory())
+  // Dev only: a fake 50-session history shown in History, never saved.
+  const [mockHistory, setMockHistory] = useState<HistoryEntry[] | null>(null)
   // The check-in the next trip uses: the newest one, or one picked in History.
   const [entryId, setEntryId] = useState<string | null>(() => history[0]?.id ?? null)
   const [checkIn, setCheckIn] = useState<CheckInResult | null>(() => (history[0] ? resultOf(history[0]) : null))
@@ -90,33 +104,32 @@ export default function App() {
     buildScapes(result, weather ? feedsFromPlace(coords, weather, 0, now) : withRealDaylight(preset, coords, now))
   }
 
-  function toggleTheme() {
-    const next = nextTheme(theme)
-    setTheme(next)
-    applyTheme(next)
-    saveTheme(next)
-  }
-
   function restart() {
-    setScapes(null)
-    setFeeds(null)
-    setStage('checkin')
-    setRound((r) => r + 1)
+    withTransition(() => {
+      setScapes(null)
+      setFeeds(null)
+      setStageNow('tune')
+      setRound((r) => r + 1)
+    })
   }
 
   function goHome() {
-    setStage('home')
-    setRound((r) => r + 1)
+    withTransition(() => {
+      setStageNow('home')
+      setRound((r) => r + 1)
+    })
   }
 
-  /** Vibrate: reuse the last check-in, or take the test if there is none. */
+  /** Vibrate: reuse the last check-in, or tune first if there is none. */
   function vibrate(result: CheckInResult | null = checkIn, id: string | null = entryId) {
     if (!result) return restart()
-    setCheckIn(result)
-    setEntryId(id)
-    buildScapes(result)
-    setRound((r) => r + 1)
-    setStage('trip')
+    withTransition(() => {
+      setCheckIn(result)
+      setEntryId(id)
+      buildScapes(result)
+      setRound((r) => r + 1)
+      setStageNow('trip')
+    })
   }
 
   /** After a delete, the next Vibrate uses the newest check-in left. */
@@ -128,35 +141,30 @@ export default function App() {
     }
   }
 
-  const themeToggle = (
-    <button
-      type="button"
-      className="pv-quiet"
-      onClick={toggleTheme}
-      aria-label={theme === 'night' ? 'Switch to Day theme' : 'Switch to Night theme'}
-    >
-      {theme === 'night' ? 'Day' : 'Night'}
-    </button>
-  )
-
   if (stage === 'history' && firstListen.done) {
     return (
       <Aura>
-        <header className="home-top">
-          <span className="pv-label">History</span>
-          <span className="home-top-actions">
-            <button type="button" className="pv-quiet" onClick={goHome}>
-              Menu
-            </button>
-            {themeToggle}
-          </span>
-        </header>
-        <HistoryScreen
-          entries={history}
-          onVibrate={(e) => vibrate(resultOf(e), e.id)}
-          onDelete={(id) => afterDelete(deleteEntry(history, id))}
-          onClear={() => afterDelete(clearHistory())}
-        />
+        <button
+          type="button"
+          className="pv-quiet mock-toggle"
+          onClick={() => setMockHistory((m) => (m ? null : makeMockHistory(50)))}
+          title="Testing: show a fake 50-session history (not saved)"
+        >
+          {mockHistory ? 'Real' : 'Mock 50'}
+        </button>
+        {mockHistory ? (
+          <HistoryScreen
+            entries={mockHistory}
+            onClear={() => setMockHistory([])}
+            onHome={goHome}
+          />
+        ) : (
+          <HistoryScreen
+            entries={history}
+            onClear={() => afterDelete(clearHistory())}
+            onHome={goHome}
+          />
+        )}
       </Aura>
     )
   }
@@ -167,14 +175,13 @@ export default function App() {
         <HomeScreen
           splash={splash}
           onSplashDone={endSplash}
-          lastCheckIn={checkIn}
-          onTest={restart}
+          onTune={restart}
           onVibrate={() => vibrate()}
           onHistory={() => setStage('history')}
           topBar={
             <header className="home-top">
               <span className="pv-label">v{__APP_VERSION__}</span>
-              {themeToggle}
+              <LangToggle />
             </header>
           }
           gate={
@@ -190,7 +197,7 @@ export default function App() {
     )
   }
 
-  const destLabel = checkIn ? DEST_LABEL[checkIn.destination.id] : ''
+  const destLabel = checkIn ? t.dest[checkIn.destination.id] : ''
 
   if (stage === 'trip' && checkIn) {
     const route = createTripPlan({
@@ -225,17 +232,40 @@ export default function App() {
     )
   }
 
+  if (stage === 'tune') {
+    return (
+      <Aura>
+        <TuneScreen
+          key={round}
+          askProfile={profile === null}
+          onCancel={goHome}
+          onDone={(result, asked) =>
+            withTransition(() => {
+              if (asked) setProfile(saveProfile(asked))
+              const built = buildPersonalScapes(result, asked ?? profile)
+              setFeeds(built.feedsA)
+              setScapes({ a: built.a, b: built.b })
+              setCheckIn(result)
+              setEntryId(result.completedAt)
+              setHistory((h) => addCheckIn(h, result))
+              setStageNow('summary')
+            })
+          }
+        />
+      </Aura>
+    )
+  }
+
   return (
     <Aura quadrant={stage === 'summary' && checkIn ? checkIn.startQuadrant : undefined}>
       <header className="home-top">
-        <span className="pv-label">{stage === 'recheck' ? 'Arrived' : 'Check in'}</span>
+        <span className="pv-label">{stage === 'recheck' ? t.common.arrived : t.common.tune}</span>
         <span className="home-top-actions">
           {stage !== 'recheck' && (
             <button type="button" className="pv-quiet" onClick={goHome}>
-              Menu
+              {t.common.menu}
             </button>
           )}
-          {themeToggle}
         </span>
       </header>
       {stage === 'recheck' && checkIn ? (
@@ -271,22 +301,7 @@ export default function App() {
             />
           )}
         </CheckInSummary>
-      ) : (
-        <CheckInScreen
-          key={round}
-          askProfile={profile === null}
-          onDone={(result, asked) => {
-            if (asked) setProfile(saveProfile(asked))
-            const built = buildPersonalScapes(result, asked ?? profile)
-            setFeeds(built.feedsA)
-            setScapes({ a: built.a, b: built.b })
-            setCheckIn(result)
-            setEntryId(result.completedAt)
-            setHistory((h) => addCheckIn(h, result))
-            setStage('summary')
-          }}
-        />
-      )}
+      ) : null}
     </Aura>
   )
 }

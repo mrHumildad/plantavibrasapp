@@ -54,6 +54,12 @@ describe('history', () => {
     expect(resultOf(loaded[1])).toEqual(at('2026-12-01T10:00:00.000Z'))
   })
 
+  it('keeps the tapped breath rate', () => {
+    const store = memoryStore()
+    addCheckIn([], scoreCheckIn({ ...answers, breathTapBpm: 11.4 }, new Date('2026-12-01T10:00:00.000Z')), store)
+    expect(loadHistory(store)[0].answers.breathTapBpm).toBe(11.4)
+  })
+
   it('records trips and the re-check on the latest trip only', () => {
     const store = memoryStore()
     const id = '2026-12-01T10:00:00.000Z'
