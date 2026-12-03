@@ -869,6 +869,24 @@
   opacity: 1;
 }
 
+/* Arrival: a very slow dim, then the end button. */
+.trip-dim.is-ending {
+  transition-duration: 5000ms;
+}
+
+.listen-end {
+  animation: listen-end-in 1500ms ease 4500ms both;
+}
+
+@keyframes listen-end-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .pv-aura-content > :not(.trip-canvas, .trip-vignette, .trip-dim, .listen-logo, .mock-toggle) {
   position: relative;
   z-index: 1;

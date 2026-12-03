@@ -120,7 +120,11 @@ export function ListenScreen({
   const s: Scape | null = core.scape
   // While playing, the trip is pure visuals; the logo brings the controls back.
   const [controlsHidden, setControlsHidden] = useState(false)
-  const immersive = core.playing && controlsHidden && !ended
+  // The end fade (last ~20 s) still counts as the trip: the sound stops
+  // playing but the visuals and the immersive view carry on to 0:00.
+  const fadingOut = session.state === 'fading'
+  const flowing = core.playing || fadingOut
+  const immersive = flowing && controlsHidden && !ended
   const [visual, setVisual] = useState<TripVisual>(loadTripVisual)
   // Not saved: the person may still prefer the tunnel on another device.
   const tunnelUnavailable = useCallback(() => setVisual('planets'), [])
@@ -138,7 +142,7 @@ export function ListenScreen({
             from={route.start}
             to={route.destination}
             progress={position?.progress ?? 0}
-            playing={core.playing || ended}
+            playing={flowing || ended}
             seed={look?.seed ?? plan.seed ?? 1}
             look={look}
             subscribeNotes={core.subscribeNotes}
@@ -152,7 +156,7 @@ export function ListenScreen({
           mix={core.mix}
           from={fromQ}
           to={toQ}
-          playing={core.playing || ended}
+          playing={flowing || ended}
           seed={look?.seed ?? plan.seed ?? 1}
           look={look}
           subscribeNotes={core.subscribeNotes}
@@ -162,7 +166,9 @@ export function ListenScreen({
       {listenMode && s && <BreathVignette breathNow={core.breathNow} playing={core.playing} />}
       {/* While the controls show (before play, at the end, or called back by the logo)
           the scene dims so they stay readable; it lifts again in immersive mode. */}
-      {listenMode && s && <div className={`trip-dim${immersive ? '' : ' is-on'}`} aria-hidden="true" />}
+      {listenMode && s && (
+        <div className={`trip-dim${immersive ? '' : ' is-on'}${ended ? ' is-ending' : ''}`} aria-hidden="true" />
+      )}
       <main className={`listen-main listen-fade${immersive ? ' is-faded' : ''}`} inert={immersive}>
         {!listenMode ? (
           <HeadphoneStep
@@ -173,7 +179,8 @@ export function ListenScreen({
           />
         ) : ended ? (
           // The visuals keep drifting; one button on to the re-check.
-          <button type="button" className="pv-primary" onClick={onArrive}>
+          // At 0:00 the scene dims very slowly, then the button fades in.
+          <button type="button" className="pv-primary listen-end" onClick={onArrive}>
             {t.trip.end}
           </button>
         ) : (
@@ -241,8 +248,8 @@ export function ListenScreen({
       {listenMode && !ended && (
         <button
           type="button"
-          className={`listen-logo${core.playing ? ' is-shown' : ''}`}
-          inert={!core.playing}
+          className={`listen-logo${flowing ? ' is-shown' : ''}`}
+          inert={!flowing}
           aria-label={immersive ? t.trip.showControls : t.trip.hideControls}
           aria-pressed={!immersive}
           onClick={() => setControlsHidden(!controlsHidden)}
