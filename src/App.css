@@ -146,13 +146,15 @@
 
 .listen-controls {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3) var(--space-4);
   width: min(100%, 420px);
 }
 
 .listen-level {
-  flex: 1;
+  flex: 1 1 120px;
   display: flex;
 }
 

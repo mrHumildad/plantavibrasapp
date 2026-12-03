@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { USER_GAIN_MAX_DB, USER_GAIN_MIN_DB } from '../audio/limits'
 import { effectiveBeatHz, effectiveCarrierHz } from '../audio/tone'
 import { useSoundCore, type SoundPlan } from '../audio/useSoundCore'
@@ -7,9 +7,13 @@ import { Aura } from '../components/Aura'
 import { PlayButton } from '../components/PlayButton'
 import { ToneReadout } from '../components/ToneReadout'
 import { TripCanvas } from '../components/TripCanvas'
+import { loadTripVisual, saveTripVisual, type TripVisual } from '../trip/visualChoice'
 import type { VisualOptions } from '../scape/personalize'
 import type { Scape } from '../scape/scape'
 import { HeadphoneStep } from './HeadphoneStep'
+
+// Three.js is only fetched when the tunnel is chosen.
+const TunnelCanvas = lazy(() => import('../components/TunnelCanvas').then((m) => ({ default: m.TunnelCanvas })))
 
 interface ListenScreenProps {
   plan: SoundPlan
@@ -66,10 +70,32 @@ export function ListenScreen({
   // While playing, the trip is pure visuals; the logo brings the controls back.
   const [controlsHidden, setControlsHidden] = useState(false)
   const immersive = core.playing && controlsHidden && !ended
+  const [visual, setVisual] = useState<TripVisual>(loadTripVisual)
+  // Not saved: the person may still prefer the tunnel on another device.
+  const tunnelUnavailable = useCallback(() => setVisual('planets'), [])
+  const toggleVisual = () => {
+    const next: TripVisual = visual === 'planets' ? 'tunnel' : 'planets'
+    setVisual(next)
+    saveTripVisual(next)
+  }
 
   return (
     <Aura quadrant={here ? quadrantOf(here) : undefined}>
-      {listenMode && !ended && s && (
+      {listenMode && !ended && s && visual === 'tunnel' && route && (
+        <Suspense fallback={null}>
+          <TunnelCanvas
+            from={route.start}
+            to={route.destination}
+            progress={position?.progress ?? 0}
+            playing={core.playing}
+            seed={look?.seed ?? plan.seed ?? 1}
+            look={look}
+            subscribeNotes={core.subscribeNotes}
+            onUnavailable={tunnelUnavailable}
+          />
+        </Suspense>
+      )}
+      {listenMode && !ended && s && (visual === 'planets' || !route) && (
         <TripCanvas
           scape={s}
           mix={core.mix}
@@ -135,6 +161,14 @@ export function ListenScreen({
                 />
               </label>
               <span className="pv-num listen-db">{core.userGainDb} dB</span>
+              <button
+                type="button"
+                className="pv-quiet"
+                onClick={toggleVisual}
+                aria-label={`Visuals: ${visual === 'planets' ? 'planets' : 'tunnel'}. Switch to ${visual === 'planets' ? 'tunnel' : 'planets'}`}
+              >
+                {visual === 'planets' ? 'Planets' : 'Tunnel'}
+              </button>
               <button type="button" className="pv-quiet" onClick={onHome}>
                 Home
               </button>

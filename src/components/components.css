@@ -5,6 +5,7 @@
   position: relative;
   min-height: 100svh;
   overflow: hidden;
+  overflow: clip; /* hidden can still be scrolled by focus; the glow is 160% wide */
   background: var(--ground);
   isolation: isolate;
 }
