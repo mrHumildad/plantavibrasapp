@@ -9,6 +9,10 @@
     "lint": "oxlint",
     "test": "vitest run",
     "preview": "vite preview",
+    "perf:dev": "vite --config performance/vite.config.ts",
+    "perf:build": "tsc -p performance && vite build --config performance/vite.config.ts",
+    "perf:test": "vitest run --config performance/vitest.config.ts",
+    "perf:preview": "vite preview --config performance/vite.config.ts",
     "android:init": "npm run build && cap add android && node scripts/android-manifest.mjs",
     "android:sync": "npm run build && cap sync android && node scripts/android-manifest.mjs",
     "android:apk": "npm run android:sync && ./android/gradlew -p android assembleDebug"

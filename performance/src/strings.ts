@@ -1,0 +1,167 @@
+/**
+ * The performance app's own words, in the app's four languages. Everything
+ * else (tuners, trip, safety) uses the app's strings via useT().
+ */
+
+import { useLang } from '../../src/i18n/context'
+import type { Lang } from '../../src/i18n/lang'
+
+const en = {
+  home: { menu: 'Main menu', test: 'Test', shower: 'Shower' },
+  mail: {
+    title: 'Stay in the vibration?',
+    body: 'Leave your email and we will send you a link to join the Plantavibras group, for future sessions. Only your email is sent: your answers stay on this device.',
+    orJoin: 'Or, from your own email, write to:',
+    label: 'Email',
+    placeholder: 'you@example.org',
+    consent: 'I agree to join the Plantavibras mailing list. I can leave it at any time.',
+    join: 'Join',
+    skip: 'No, thanks',
+    invalid: 'That email does not look right.',
+    sending: 'Sending…',
+    failed: 'It could not be sent. You can go on without it.',
+    thanks: 'Thank you. Check your inbox: one tap there and you are in.',
+  },
+  code: {
+    label: 'Your shower code',
+    hint: 'Halfway between where you started and where you were going. Type it in a Plantavibras shower for one minute of this vibration.',
+    next: 'Next',
+  },
+  shower: {
+    title: 'Shower',
+    prompt: 'Type your shower code',
+    start: 'Start the shower',
+    invalid: 'That code does not look right. Check the letters.',
+    back: 'Back',
+    orTap: 'Or tap where you want to be',
+    pickHint: 'Pleasant to the right, charged at the top.',
+    fromCode: (landscape: string) => `From your test · ${landscape}`,
+    fromMap: 'Your point, no code needed.',
+    length: 'Length',
+    less: '10 seconds less',
+    more: '10 seconds more',
+    planned: (time: string, dest: string) => `${time} shower near ${dest}`,
+  },
+}
+
+type PerfStrings = typeof en
+
+const es: PerfStrings = {
+  home: { menu: 'Menú principal', test: 'Test', shower: 'Ducha' },
+  mail: {
+    title: '¿Seguimos vibrando?',
+    body: 'Déjanos tu correo y te enviaremos un enlace para unirte al grupo de Plantavibras y saber de las próximas sesiones. Solo se envía tu correo: tus respuestas se quedan en este dispositivo.',
+    orJoin: 'O, desde tu propio correo, escribe a:',
+    label: 'Correo',
+    placeholder: 'tu@ejemplo.org',
+    consent: 'Acepto unirme a la lista de correo de Plantavibras. Puedo salir cuando quiera.',
+    join: 'Unirme',
+    skip: 'No, gracias',
+    invalid: 'Ese correo no parece correcto.',
+    sending: 'Enviando…',
+    failed: 'No se ha podido enviar. Puedes seguir sin él.',
+    thanks: 'Gracias. Mira tu correo: un toque allí y ya estás dentro.',
+  },
+  code: {
+    label: 'Tu código de ducha',
+    hint: 'A medio camino entre donde empezaste y adonde ibas. Escríbelo en una ducha Plantavibras para un minuto de esta vibración.',
+    next: 'Siguiente',
+  },
+  shower: {
+    title: 'Ducha',
+    prompt: 'Escribe tu código de ducha',
+    start: 'Empezar la ducha',
+    invalid: 'Ese código no parece correcto. Revisa las letras.',
+    back: 'Volver',
+    orTap: 'O toca donde quieres estar',
+    pickHint: 'Agradable a la derecha, activado arriba.',
+    fromCode: (landscape: string) => `De tu test · ${landscape}`,
+    fromMap: 'Tu punto, sin código.',
+    length: 'Duración',
+    less: '10 segundos menos',
+    more: '10 segundos más',
+    planned: (time: string, dest: string) => `Ducha de ${time} cerca de ${dest}`,
+  },
+}
+
+const ca: PerfStrings = {
+  home: { menu: 'Menú principal', test: 'Test', shower: 'Dutxa' },
+  mail: {
+    title: 'Continuem vibrant?',
+    body: "Deixa'ns el teu correu i t'enviarem un enllaç per unir-te al grup de Plantavibras i saber de les properes sessions. Només s'envia el correu: les teves respostes es queden en aquest dispositiu.",
+    orJoin: 'O, des del teu propi correu, escriu a:',
+    label: 'Correu',
+    placeholder: 'tu@exemple.org',
+    consent: 'Accepto unir-me a la llista de correu de Plantavibras. Puc sortir-ne quan vulgui.',
+    join: "Unir-m'hi",
+    skip: 'No, gràcies',
+    invalid: 'Aquest correu no sembla correcte.',
+    sending: 'Enviant…',
+    failed: "No s'ha pogut enviar. Pots continuar sense.",
+    thanks: "Gràcies. Mira el teu correu: un toc allà i ja hi ets.",
+  },
+  code: {
+    label: 'El teu codi de dutxa',
+    hint: 'A mig camí entre on començaves i on anaves. Escriu-lo en una dutxa Plantavibras per a un minut d’aquesta vibració.',
+    next: 'Següent',
+  },
+  shower: {
+    title: 'Dutxa',
+    prompt: 'Escriu el teu codi de dutxa',
+    start: 'Començar la dutxa',
+    invalid: 'Aquest codi no sembla correcte. Revisa les lletres.',
+    back: 'Enrere',
+    orTap: 'O toca on vols ser',
+    pickHint: 'Agradable a la dreta, activat a dalt.',
+    fromCode: (landscape: string) => `Del teu test · ${landscape}`,
+    fromMap: 'El teu punt, sense codi.',
+    length: 'Durada',
+    less: '10 segons menys',
+    more: '10 segons més',
+    planned: (time: string, dest: string) => `Dutxa de ${time} a prop de ${dest}`,
+  },
+}
+
+const it: PerfStrings = {
+  home: { menu: 'Menu principale', test: 'Test', shower: 'Doccia' },
+  mail: {
+    title: 'Restiamo in vibrazione?',
+    body: 'Lascia la tua email e ti invieremo un link per entrare nel gruppo Plantavibras e sapere delle prossime sessioni. Inviamo solo la tua email: le tue risposte restano su questo dispositivo.',
+    orJoin: 'Oppure, dalla tua email, scrivi a:',
+    label: 'Email',
+    placeholder: 'tu@esempio.org',
+    consent: 'Accetto di iscrivermi alla mailing list di Plantavibras. Posso uscirne quando voglio.',
+    join: 'Iscrivimi',
+    skip: 'No, grazie',
+    invalid: 'Questa email non sembra corretta.',
+    sending: 'Invio…',
+    failed: 'Non è stato possibile inviarla. Puoi continuare senza.',
+    thanks: 'Grazie. Guarda la tua email: un tocco lì e sei dentro.',
+  },
+  code: {
+    label: 'Il tuo codice doccia',
+    hint: 'A metà strada tra dove sei partito e dove stavi andando. Scrivilo in una doccia Plantavibras per un minuto di questa vibrazione.',
+    next: 'Avanti',
+  },
+  shower: {
+    title: 'Doccia',
+    prompt: 'Scrivi il tuo codice doccia',
+    start: 'Inizia la doccia',
+    invalid: 'Questo codice non sembra corretto. Controlla le lettere.',
+    back: 'Indietro',
+    orTap: 'Oppure tocca dove vuoi essere',
+    pickHint: 'Piacevole a destra, attivo in alto.',
+    fromCode: (landscape: string) => `Dal tuo test · ${landscape}`,
+    fromMap: 'Il tuo punto, senza codice.',
+    length: 'Durata',
+    less: '10 secondi in meno',
+    more: '10 secondi in più',
+    planned: (time: string, dest: string) => `Doccia di ${time} vicino a ${dest}`,
+  },
+}
+
+const STRINGS: Record<Lang, PerfStrings> = { en, es, ca, it }
+
+export function usePerfT(): PerfStrings {
+  return STRINGS[useLang().lang]
+}

@@ -1,0 +1,107 @@
+/* The performance app's few additions; everything else is the app's own CSS. */
+
+.perf-mail,
+.perf-code,
+.perf-shower {
+  flex: 1;
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-6);
+}
+
+.perf-mail-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.perf-mail-form .pv-small {
+  margin: 0;
+}
+
+.perf-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.perf-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font: var(--text-body);
+}
+.perf-input:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+.perf-input[aria-invalid='true'] {
+  border-color: var(--tense);
+}
+
+.perf-code-input {
+  font: var(--text-readout);
+  text-align: center;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.perf-error {
+  color: var(--tense);
+}
+
+.perf-mail-thanks {
+  margin: 0;
+  font: var(--text-heading);
+  color: var(--lime);
+}
+
+.perf-code {
+  align-items: center;
+  text-align: center;
+}
+
+.perf-code-value {
+  margin: 0;
+  font: var(--text-display);
+  letter-spacing: 0.08em;
+  color: var(--lime);
+  text-shadow: var(--shadow-wordmark);
+  user-select: all;
+}
+
+.perf-code-hint {
+  margin: 0;
+  max-width: 34ch;
+  color: var(--ink-muted);
+}
+
+.perf-join {
+  color: var(--ink-muted);
+}
+
+.perf-join-address {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.perf-shower-map {
+  width: 100%;
+  max-width: 300px;
+  align-self: center;
+}
+
+.perf-shower-from {
+  margin: 0;
+  text-align: center;
+  color: var(--ink-muted);
+}
