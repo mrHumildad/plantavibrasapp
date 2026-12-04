@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   CAFFEINE_OPTIONS,
   PRACTICE_OPTIONS,
@@ -6,6 +6,7 @@ import {
   SCREEN_HOUR_OPTIONS,
   type ChoiceOption,
   type ChoiceQuestion,
+  type ProfileChoiceQuestion,
   type Question,
 } from '../checkin/questions'
 import { PLANTS_MAX, SLEEP_SOUNDS, type Profile, type SleepSound } from '../checkin/profile'
@@ -26,8 +27,9 @@ import { rateFromTaps, TAP_MIN, type TapResult } from '../breath/pacer'
 import { useT } from '../i18n/context'
 
 interface TuneScreenProps {
-  /** First tune on this device: ask the profile questions too. */
-  askProfile: boolean
+  /** The saved profile; null = never asked (the profile tuner, when on, shows then). */
+  savedProfile: Profile | null
+  /** `profile`: the saved one updated with this tune's profile answers; null when none were given. */
   onDone: (result: CheckInResult, profile: Profile | null) => void
   /** Leave the tune and go back to the menu. */
   onCancel: () => void
@@ -48,11 +50,13 @@ const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(pre
  * a Next button. Skip moves on leaving the answer out: a skipped required
  * answer counts as its default (fillSkipped), so the last Skip still finishes.
  */
-export function TuneScreen({ askProfile, onDone, onCancel }: TuneScreenProps) {
+export function TuneScreen({ savedProfile, onDone, onCancel }: TuneScreenProps) {
   const t = useT()
+  const askProfile = savedProfile === null
   const questions = questionsFor(t).filter((q) => q.kind !== 'profile' || askProfile)
   const [index, setIndex] = useState(0)
   const [draft, setDraft] = useState<Draft>({})
+  // Profile answers given in this tune (merged over the saved profile on finish).
   const [profile, setProfile] = useState<Profile>({})
   // The current tuner is dissolving; input is ignored until the next appears.
   const [leaving, setLeaving] = useState(false)
@@ -76,8 +80,10 @@ export function TuneScreen({ askProfile, onDone, onCancel }: TuneScreenProps) {
     }, LEAVE_MS)
   }
 
-  function finish(d: Draft = draft) {
-    leave(() => onDone(scoreCheckIn(fillSkipped(d)), askProfile ? profile : null))
+  function finish(d: Draft = draft, p: Profile = profile) {
+    const answered = Object.values(p).some((v) => v !== undefined)
+    const merged = answered || askProfile ? { ...(savedProfile ?? {}), ...p } : null
+    leave(() => onDone(scoreCheckIn(fillSkipped(d)), merged))
   }
 
   function next() {
@@ -93,6 +99,12 @@ export function TuneScreen({ askProfile, onDone, onCancel }: TuneScreenProps) {
     if (!advance) return
     if (advanceTimer.current) clearTimeout(advanceTimer.current)
     advanceTimer.current = setTimeout(() => (last ? finish(d) : next()), advance === true ? ADVANCE_MS : advance)
+  }
+
+  /** A profile answer on its own tuner (a slider: Next moves on). */
+  function setProfileChoice(key: ProfileChoiceQuestion['id'], value: number) {
+    if (leaving) return
+    setProfile(key === 'practicesPerYear' ? { ...profile, practicesPerYear: value } : { ...profile, screenHours: value })
   }
 
   /** Skip: leave this tuner's answer out and move on. */
@@ -111,13 +123,25 @@ export function TuneScreen({ askProfile, onDone, onCancel }: TuneScreenProps) {
       delete d.breaths30s
       delete d.caffeine
     }
-    if (question.kind === 'profile') setProfile({})
+    let p = profile
+    if (question.kind === 'profile') p = {}
+    if (question.kind === 'profileChoice') {
+      p = { ...profile }
+      delete p[question.id]
+    }
+    setProfile(p)
     setDraft(d)
-    if (last) finish(d)
+    if (last) finish(d, p)
     else next()
   }
 
-  const multi = question.kind === 'tight' || question.kind === 'body' || question.kind === 'profile' || question.kind === 'setting'
+  const multi =
+    question.kind === 'tight' ||
+    question.kind === 'body' ||
+    question.kind === 'profile' ||
+    question.kind === 'setting' ||
+    question.kind === 'profileChoice' ||
+    (question.kind === 'choice' && question.layout === 'slider')
 
   return (
     <main className="screen checkin" aria-labelledby="q-title">
@@ -131,7 +155,14 @@ export function TuneScreen({ askProfile, onDone, onCancel }: TuneScreenProps) {
           {question.title}
         </h1>
 
-        <QuestionBody question={question} draft={draft} set={set} profile={profile} setProfile={setProfile} />
+        <QuestionBody
+          question={question}
+          draft={draft}
+          set={set}
+          profile={profile}
+          setProfile={setProfile}
+          setProfileChoice={setProfileChoice}
+        />
 
         <div className="tune-actions">
           {multi && (
@@ -190,13 +221,22 @@ interface BodyProps {
   set: <K extends keyof CheckInAnswers>(key: K, value: CheckInAnswers[K], advance?: boolean | number) => void
   profile: Profile
   setProfile: (p: Profile) => void
+  setProfileChoice: (key: ProfileChoiceQuestion['id'], value: number) => void
 }
 
-function QuestionBody({ question, draft, set, profile, setProfile }: BodyProps) {
+function QuestionBody({ question, draft, set, profile, setProfile, setProfileChoice }: BodyProps) {
   const t = useT()
   switch (question.kind) {
     case 'choice':
       return <ChoiceBody question={question} draft={draft} set={set} />
+    case 'profileChoice':
+      return (
+        <TuneSlider
+          options={question.options}
+          value={profile[question.id]}
+          onPick={(v) => setProfileChoice(question.id, v)}
+        />
+      )
     case 'tight': {
       const tight = draft.tight ?? []
       const toggle = (spot: BodySpot) =>
@@ -301,6 +341,14 @@ function ChoiceBody({ question, draft, set }: { question: ChoiceQuestion; draft:
   const rest = question.id === 'destination' && draft.sleepHours !== undefined && suggestsRest({ sleepHours: draft.sleepHours })
   const current = draft[question.id]
   const t = useT()
+  if (question.layout === 'slider')
+    return (
+      <TuneSlider
+        options={question.options as ChoiceOption<number>[]}
+        value={current as number | undefined}
+        onPick={(v) => set(question.id, v as never, false)}
+      />
+    )
   return (
     <>
       {rest && <p className="pv-small">{t.tune.restHint}</p>}
@@ -327,6 +375,71 @@ function ChoiceBody({ question, draft, set }: { question: ChoiceQuestion; draft:
         })}
       </div>
     </>
+  )
+}
+
+/** Tick labels under the slider: all of them up to 8, else first, middle and last. */
+const tickShown = (i: number, n: number) => n <= 8 || i === 0 || i === n - 1 || i === Math.floor((n - 1) / 2)
+/** Above this many steps the dots would crowd into a line: show only the labelled ones. */
+const DOTS_MAX = 16
+
+/**
+ * A stepped slider for numeric tuners: the picked value as the screen's one
+ * big readout, a lime fill growing along the track and a tick per step. It
+ * moves one step at a time from min to max. Unanswered, the readout shows "–"
+ * and the thumb waits dimmed at the start; a tap or a drag answers.
+ */
+function TuneSlider({
+  options,
+  value,
+  onPick,
+}: {
+  options: ChoiceOption<number>[]
+  value: number | undefined
+  onPick: (v: number) => void
+}) {
+  const n = options.length
+  const found = options.findIndex((o) => o.value === value)
+  const index = found < 0 ? 0 : found
+  const unset = found < 0
+  const p = n > 1 ? index / (n - 1) : 0
+  const pick = (i: number) => onPick(options[Math.min(n - 1, Math.max(0, i))].value)
+
+  return (
+    <div className={`tune-slider${unset ? ' is-unset' : ''}`} style={{ '--p': p } as CSSProperties}>
+      <output className="tune-slider-readout pv-num" htmlFor="tune-slider-input" aria-live="polite">
+        {unset ? '–' : options[index].label}
+      </output>
+      <input
+        id="tune-slider-input"
+        className="tune-slider-input"
+        type="range"
+        min={0}
+        max={n - 1}
+        step={1}
+        value={index}
+        aria-labelledby="q-title"
+        aria-valuetext={unset ? undefined : options[index].label}
+        onChange={(e) => pick(Number(e.target.value))}
+        // A tap on the current spot (e.g. the start, while unanswered) changes nothing: answer it anyway.
+        onPointerUp={(e) => unset && pick(Number((e.target as HTMLInputElement).value))}
+        onKeyUp={(e) => unset && (e.key === 'Enter' || e.key === ' ') && pick(index)}
+      />
+      <div className="tune-slider-ticks" aria-hidden="true">
+        {options.map((o, i) =>
+          n > DOTS_MAX && !tickShown(i, n) ? null : (
+            <span
+              key={o.value}
+              className={`tune-slider-tick${!unset && i <= index ? ' is-passed' : ''}${!unset && i === index ? ' is-on' : ''}`}
+              style={{ left: `${n > 1 ? (i / (n - 1)) * 100 : 0}%` }}
+            >
+              <i />
+              {tickShown(i, n) && <span>{o.label}</span>}
+            </span>
+          ),
+        )}
+      </div>
+    </div>
   )
 }
 

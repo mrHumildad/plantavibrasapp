@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  nearestDestination,
+  withRoute,
   SKIP_DEFAULTS,
   fillSkipped,
   arousalFromPulse,
@@ -135,5 +137,30 @@ describe('fillSkipped', () => {
 
   it('never guesses headphones', () => {
     expect(fillSkipped({}).listening).toBe('speaker')
+  })
+})
+
+describe('withRoute', () => {
+  it('names a picked goal after the nearest destination, keeping the exact point', () => {
+    expect(nearestDestination({ valence: 0.25, arousal: -0.9 })).toBe('sleep')
+    expect(nearestDestination({ valence: 0.7, arousal: 0.7 })).toBe('energy')
+    const r = withRoute(scoreCheckIn(SKIP_DEFAULTS), { valence: -0.5, arousal: 0.5 }, { valence: 0.45, arousal: -0.55 })
+    expect(r.start).toEqual({ valence: -0.5, arousal: 0.5 })
+    expect(r.startQuadrant).toBe('tense')
+    expect(r.destination).toEqual({ id: 'calm', point: { valence: 0.45, arousal: -0.55 } })
+  })
+})
+
+describe('form tuners', () => {
+  it('keeps the form answers', () => {
+    const a = fillSkipped({ dreamsWeek: 0, covidDoses: 3, orgasmsWeek: 10 })
+    expect(a).toMatchObject({ dreamsWeek: 0, covidDoses: 3, orgasmsWeek: 10 })
+  })
+
+  it('leaves skipped form answers out', () => {
+    const a = fillSkipped({})
+    expect(a).not.toHaveProperty('dreamsWeek')
+    expect(a).not.toHaveProperty('covidDoses')
+    expect(a).not.toHaveProperty('orgasmsWeek')
   })
 })

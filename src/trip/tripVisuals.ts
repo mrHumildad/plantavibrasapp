@@ -12,6 +12,9 @@
  *    falls continuously, so nothing flickers.
  *
  * Plus one aura glow tinted from the start colour toward the destination.
+ *
+ * Every size, speed and brightness comes from VisualParams, i.e. from the
+ * sound through src/wiring/picture.ts.
  */
 
 import type { NoteEvent } from '../audio/layers/padLayer'
@@ -104,7 +107,8 @@ export function createTripVisuals(canvas: HTMLCanvasElement, options: TripVisual
   }
 
   function syncDrops() {
-    const target = params ? params.rainDrops : 0
+    // The picture table gives a sliding value (e.g. 47.3): whole drops only.
+    const target = params ? Math.max(0, Math.round(params.rainDrops)) : 0
     while (drops.length < target) drops.push({ x: rng(), y: rng(), speed: 0.7 + 0.6 * rng() })
     if (drops.length > target) drops.length = target
   }
@@ -125,7 +129,7 @@ export function createTripVisuals(canvas: HTMLCanvasElement, options: TripVisual
     // Aura: one soft glow, start colour → destination colour.
     if (params) {
       const [r, g, b] = mixHex(rgbHex(from), rgbHex(to), mix)
-      const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, side * 0.9)
+      const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, side * params.auraSize)
       glow.addColorStop(0, `rgba(${r},${g},${b},${0.22 * Math.min(glowCap, params.glow) * (0.4 + 0.6 * activity)})`)
       glow.addColorStop(1, 'rgba(0,0,0,0)')
       ctx.fillStyle = glow
@@ -156,7 +160,7 @@ export function createTripVisuals(canvas: HTMLCanvasElement, options: TripVisual
         planets.splice(i, 1)
         continue
       }
-      const travel = t * t // lalluvia: Ease.getPowIn(2)
+      const travel = Math.pow(t, params?.planetEase ?? 2) // lalluvia: Ease.getPowIn(2)
       const radius = maxR * (0.04 + 0.96 * travel)
       const x = cx + Math.cos(p.angle) * radius
       const y = cy + Math.sin(p.angle) * radius
@@ -174,7 +178,7 @@ export function createTripVisuals(canvas: HTMLCanvasElement, options: TripVisual
     // Night sky: still points instead of rain.
     if (params && stars) {
       syncDrops()
-      ctx.fillStyle = `rgba(${ink[0]},${ink[1]},${ink[2]},${0.25 + 0.35 * activity})`
+      ctx.fillStyle = `rgba(${ink[0]},${ink[1]},${ink[2]},${params.starAlpha * (0.4 + 0.6 * activity)})`
       for (const d of drops) ctx.fillRect(d.x * width, d.y * height, 1.5, 1.5)
     }
 
@@ -238,7 +242,7 @@ export function createTripVisuals(canvas: HTMLCanvasElement, options: TripVisual
         x: lineX(e),
         seconds: params.lineSeconds,
         width: 0.5 + e.velocity,
-        alpha: 0.18 * e.gain,
+        alpha: params.lineAlpha * e.gain,
       })
       if (lines.length > MAX_LINES) lines.shift()
     },

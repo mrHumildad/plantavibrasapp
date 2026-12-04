@@ -8,14 +8,16 @@
 
 import {
   CAFFEINE_MAX,
-  DESTINATION_IDS,
-  OPEN_LOOP_CHOICES,
-  SESSION_MINUTE_CHOICES,
+  COVID_DOSES_MAX,
+  DREAMS_WEEK_MAX,
+  NEED_DESTINATIONS,
+  OPEN_LOOPS_MAX,
+  ORGASMS_WEEK_MAX,
   SLEEP_HOURS_MAX,
   type BodySpot,
   type CheckInAnswers,
 } from './scoring'
-import { PRACTICE_CHOICES, SCREEN_HOUR_CHOICES } from './profile'
+import { PRACTICE_CHOICES, PRACTICES_MAX, SCREEN_HOUR_CHOICES } from './profile'
 import type { Strings } from '../i18n/en'
 
 export interface ChoiceOption<T> {
@@ -24,13 +26,23 @@ export interface ChoiceOption<T> {
   hint?: string
 }
 
-type ChoiceField = 'weather' | 'sleepHours' | 'openLoops' | 'destination' | 'landscape' | 'minutes'
+type ChoiceField =
+  | 'weather'
+  | 'sleepHours'
+  | 'openLoops'
+  | 'destination'
+  | 'landscape'
+  | 'minutes'
+  | 'covidDoses'
+  | 'orgasmsWeek'
+  | 'dreamsWeek'
 
 export interface ChoiceQuestion<K extends ChoiceField = ChoiceField> {
   kind: 'choice'
   id: K
   title: string
-  layout: 'list' | 'grid'
+  /** 'slider': numeric options on a stepped slider (TuneSlider). */
+  layout: 'list' | 'grid' | 'slider'
   options: ChoiceOption<CheckInAnswers[K]>[]
 }
 
@@ -68,55 +80,55 @@ export interface SettingQuestion {
   title: string
 }
 
-export type Question = ChoiceQuestion | TightQuestion | BreathQuestion | BodyQuestion | ProfileQuestion | SettingQuestion
+/** A single choice kept on the profile (pv.profile), not in the check-in. */
+export interface ProfileChoiceQuestion {
+  kind: 'profileChoice'
+  id: 'screenHours' | 'practicesPerYear'
+  title: string
+  options: ChoiceOption<number>[]
+}
 
-const opts = <T extends string>(labels: Record<T, string>): ChoiceOption<T>[] =>
-  (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }))
+export type Question =
+  | ChoiceQuestion
+  | TightQuestion
+  | BreathQuestion
+  | BodyQuestion
+  | ProfileQuestion
+  | SettingQuestion
+  | ProfileChoiceQuestion
 
-/** The 8 core questions, plus the optional body counts and (first time) the profile. */
+/** 0 … max, the last one shown as "max+" when `plus`. */
+const counts = (max: number, plus = false): ChoiceOption<number>[] =>
+  Array.from({ length: max + 1 }, (_, n) => ({ value: n, label: plus && n === max ? `${n}+` : String(n) }))
+
+/**
+ * The tuners: hours slept and open loops (from v2), then the questions of the
+ * "Breve test vibracional" form, in its order, ending with the priority need
+ * (which picks the destination). The weather, tight, breath, landscape, body,
+ * profile and setting tuners are off for now; their answers take SKIP_DEFAULTS.
+ */
 export function questionsFor(t: Strings): Question[] {
   const q = t.questions
   return [
-    { kind: 'choice', id: 'weather', title: q.weather, layout: 'grid', options: opts(t.weather) },
-    { kind: 'tight', id: 'tight', title: q.tight, options: opts(t.spot) },
-    { kind: 'breath', id: 'breathTapBpm', title: q.breathTapBpm },
-    {
-      kind: 'choice',
-      id: 'sleepHours',
-      title: q.sleepHours,
-      layout: 'grid',
-      options: Array.from({ length: SLEEP_HOURS_MAX + 1 }, (_, h) => ({
-        value: h,
-        label: h === SLEEP_HOURS_MAX ? `${h}+` : String(h),
-      })),
-    },
-    {
-      kind: 'choice',
-      id: 'openLoops',
-      title: q.openLoops,
-      layout: 'grid',
-      options: OPEN_LOOP_CHOICES.map((n) => ({ value: n, label: n === 15 ? '15+' : String(n) })),
-    },
+    { kind: 'choice', id: 'sleepHours', title: q.sleepHours, layout: 'slider', options: counts(SLEEP_HOURS_MAX, true) },
+    { kind: 'choice', id: 'openLoops', title: q.openLoops, layout: 'slider', options: counts(OPEN_LOOPS_MAX, true) },
+    { kind: 'profileChoice', id: 'screenHours', title: q.screenHours, options: counts(SCREEN_HOURS_FORM_MAX, true) },
+    { kind: 'profileChoice', id: 'practicesPerYear', title: q.practices, options: counts(PRACTICES_MAX) },
+    { kind: 'choice', id: 'dreamsWeek', title: q.dreams, layout: 'slider', options: counts(DREAMS_WEEK_MAX) },
+    { kind: 'choice', id: 'covidDoses', title: q.covidDoses, layout: 'slider', options: counts(COVID_DOSES_MAX) },
+    { kind: 'choice', id: 'orgasmsWeek', title: q.orgasmsWeek, layout: 'slider', options: counts(ORGASMS_WEEK_MAX, true) },
     {
       kind: 'choice',
       id: 'destination',
-      title: q.destination,
-      layout: 'grid',
-      options: DESTINATION_IDS.map((d) => ({ value: d, label: t.destPlace[d], hint: t.dest[d] })),
+      title: q.need,
+      layout: 'list',
+      options: NEED_DESTINATIONS.map((d) => ({ value: d, label: t.need[d] })),
     },
-    { kind: 'choice', id: 'landscape', title: q.landscape, layout: 'grid', options: opts(t.landscape) },
-    {
-      kind: 'choice',
-      id: 'minutes',
-      title: q.minutes,
-      layout: 'grid',
-      options: SESSION_MINUTE_CHOICES.map((m) => ({ value: m, label: t.tune.minutes(m) })),
-    },
-    { kind: 'body', id: 'body', title: q.body },
-    { kind: 'profile', id: 'profile', title: q.profile },
-    { kind: 'setting', id: 'setting', title: q.setting },
   ]
 }
+
+/** The form asks screen hours 0 … 10 (10 = 10 or more). */
+export const SCREEN_HOURS_FORM_MAX = 10
 
 export const CAFFEINE_OPTIONS: ChoiceOption<number>[] = Array.from({ length: CAFFEINE_MAX + 1 }, (_, n) => ({
   value: n,

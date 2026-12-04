@@ -9,6 +9,7 @@ import {
   HISTORY_KEY,
   HISTORY_MAX_ENTRIES,
   loadHistory,
+  setEntryListening,
   moodChanges,
   resultOf,
   setLastTripAfter,
@@ -60,6 +61,23 @@ describe('history', () => {
     expect(loadHistory(store)[0].answers.breathTapBpm).toBe(11.4)
   })
 
+  it('saves the binaural switch on the check-in', () => {
+    const store = memoryStore()
+    const r = scoreCheckIn({ ...answers, listening: 'speaker' }, new Date('2026-12-01T10:00:00.000Z'))
+    const list = addCheckIn([], r, store)
+    setEntryListening(list, r.completedAt, 'headphones', store)
+    expect(loadHistory(store)[0].answers.listening).toBe('headphones')
+  })
+
+  it('drops the recurring-dream text that check-ins saved briefly on 4 Dec 2026', () => {
+    const store = memoryStore()
+    const r = scoreCheckIn({ ...answers, dreamsWeek: 3 }, new Date('2026-12-01T10:00:00.000Z'))
+    addCheckIn([], { ...r, answers: { ...r.answers, recurringDream: 'flying' } as typeof r.answers }, store)
+    const loaded = loadHistory(store)[0].answers
+    expect(loaded.dreamsWeek).toBe(3)
+    expect(loaded).not.toHaveProperty('recurringDream')
+  })
+
   it('records trips and the re-check on the latest trip only', () => {
     const store = memoryStore()
     const id = '2026-12-01T10:00:00.000Z'
@@ -82,6 +100,21 @@ describe('history', () => {
         efficiency: tripEfficiency(r.start, r.destination.point, { valence: 0.5, arousal: -0.5 }),
       },
     ])
+  })
+
+  it('keeps a trip\'s own start and goal picked on the map, and scores it from them', () => {
+    const store = memoryStore()
+    const id = '2026-12-01T10:00:00.000Z'
+    const route = { start: { valence: -0.6, arousal: 0.4 }, goal: { valence: 0.4, arousal: -0.7 } }
+    let h = addCheckIn([], at(id), store)
+    h = addTrip(h, id, new Date('2026-12-02T09:00:00.000Z'), store, route)
+    h = setLastTripAfter(h, id, { valence: 0.1, arousal: -0.2 }, store)
+    const [entry] = loadHistory(store)
+    expect(entry.trips[0]).toEqual({ at: '2026-12-02T09:00:00.000Z', after: { valence: 0.1, arousal: -0.2 }, ...route })
+    const [change] = moodChanges(loadHistory(store))
+    expect(change.start).toEqual(route.start)
+    expect(change.goal).toEqual(route.goal)
+    expect(change.efficiency).toEqual(tripEfficiency(route.start, route.goal, { valence: 0.1, arousal: -0.2 }))
   })
 
   it('ignores a re-check with no trip', () => {

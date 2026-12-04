@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { toneForPoint } from './audio/tone.ts'
-import { usesHeadphones, type CheckInResult } from './checkin/scoring.ts'
+import { toneForPoint, type AffectPoint } from './audio/tone.ts'
+import { usesHeadphones, withRoute, type CheckInResult, type SessionMinutes } from './checkin/scoring.ts'
 import { loadProfile, saveProfile, heavyScreen, type Profile } from './checkin/profile.ts'
 import { Aura } from './components/Aura.tsx'
 import { Wordmark } from './components/Wordmark.tsx'
@@ -19,6 +19,8 @@ import {
   clearHistory,
   loadHistory,
   resultOf,
+  setEntryMinutes,
+  setEntryListening,
   setLastTripAfter,
   type HistoryEntry,
 } from './history/history.ts'
@@ -29,7 +31,6 @@ import { scapeFromPoint, type Feeds, type Scape } from './scape/scape.ts'
 import {
   buildScapes as buildPersonalScapes,
   DESTINATION_BREATH_BPM,
-  LANDSCAPE_PRESETS,
   pacerStartFromAnswers,
   personalize,
   tripOptions,
@@ -37,10 +38,6 @@ import {
 } from './scape/personalize.ts'
 import { seedFrom } from './scape/random.ts'
 import { SoundLab } from './screens/SoundLab.tsx'
-import { PlaceCard } from './components/PlaceCard.tsx'
-import type { Coords } from './place/coords.ts'
-import type { WeatherReading } from './place/metNorway.ts'
-import { feedsFromPlace, withRealDaylight } from './place/placeFeeds.ts'
 import { LangToggle } from './i18n/i18n.tsx'
 import { useT } from './i18n/context.ts'
 import './App.css'
@@ -59,8 +56,8 @@ function withTransition(update: () => void) {
 
 /**
  * Splash → (first launch: safety) → menu.
- * Menu: Tune = check in → route → trip → re-check; Vibrate = straight to the
- * trip with the last check-in (or Tune, if there is none yet).
+ * Menu: Tune = check in → route (pick a length) → trip → re-check; Vibrate =
+ * the route for the last check-in (or Tune, if there is none yet) → trip.
  * Every check-in, its trips and re-checks go to the on-device history
  * (history.ts), which the person can review and delete from the menu.
  */
@@ -85,23 +82,14 @@ export default function App() {
   // weather, B from the landscape. `feeds` is A's weather, for the sound lab.
   const [feeds, setFeeds] = useState<Feeds | null>(null)
   const [scapes, setScapes] = useState<{ a: Scape; b: Scape } | null>(null)
+  // Vibrate: the person places start and goal on the map; the trip records them.
+  const [pickRoute, setPickRoute] = useState(false)
 
   function buildScapes(result: CheckInResult, liveB: Feeds | null = null) {
     const built = buildPersonalScapes(result, profile, liveB)
     setFeeds(built.feedsA)
     setScapes({ a: built.a, b: built.b })
     return { a: built.a, b: built.b }
-  }
-
-  /**
-   * The person shared their place: its live weather replaces the landscape's
-   * weather in B (until each landscape links to a real Place). Without a
-   * reading, B keeps the landscape's rain and wind under the real sun.
-   */
-  function applyPlace(result: CheckInResult, coords: Coords, weather: WeatherReading | null) {
-    const now = new Date()
-    const preset = { ...LANDSCAPE_PRESETS[result.answers.landscape].feeds, tension: 0 }
-    buildScapes(result, weather ? feedsFromPlace(coords, weather, 0, now) : withRealDaylight(preset, coords, now))
   }
 
   function restart() {
@@ -120,16 +108,43 @@ export default function App() {
     })
   }
 
-  /** Vibrate: reuse the last check-in, or tune first if there is none. */
+  /** Vibrate: reuse the last check-in (via the summary, to pick a length), or tune first if there is none. */
   function vibrate(result: CheckInResult | null = checkIn, id: string | null = entryId) {
     if (!result) return restart()
     withTransition(() => {
       setCheckIn(result)
       setEntryId(id)
       buildScapes(result)
+      setPickRoute(true)
       setRound((r) => r + 1)
-      setStageNow('trip')
+      setStageNow('summary')
     })
+  }
+
+  /** Vibrate: steer this trip from the start and goal placed on the map. */
+  function pickedRoute(start: AffectPoint, goal: AffectPoint) {
+    if (!checkIn) return
+    const routed = withRoute(checkIn, start, goal)
+    setCheckIn(routed)
+    buildScapes(routed)
+  }
+
+  /** The trip length is picked on the summary, right before each trip. */
+  function pickMinutes(minutes: SessionMinutes) {
+    if (!checkIn) return
+    setCheckIn({ ...checkIn, answers: { ...checkIn.answers, minutes } })
+    if (entryId) setHistory((h) => setEntryMinutes(h, entryId, minutes))
+  }
+
+  /**
+   * The binaural switch, next to the length: on = headphones (the trip runs the
+   * headphone check first, AS-8), off = speaker (monaural beat).
+   */
+  function pickBinaural(on: boolean) {
+    if (!checkIn) return
+    const listening = on ? 'headphones' : 'speaker'
+    setCheckIn({ ...checkIn, answers: { ...checkIn.answers, listening } })
+    if (entryId) setHistory((h) => setEntryListening(h, entryId, listening))
   }
 
   /** After a delete, the next Vibrate uses the newest check-in left. */
@@ -223,7 +238,12 @@ export default function App() {
         }}
         look={visualOptions(checkIn, profile)}
         destinationLabel={destLabel}
-        onSessionEnd={() => entryId && setHistory((h) => addTrip(h, entryId))}
+        onSessionEnd={() =>
+          entryId &&
+          setHistory((h) =>
+            addTrip(h, entryId, new Date(), undefined, pickRoute ? { start: checkIn.start, goal: checkIn.destination.point } : undefined),
+          )
+        }
         onArrive={() => setStage('recheck')}
         onHome={goHome}
         initialGainDb={firstListen.gainDb}
@@ -237,7 +257,7 @@ export default function App() {
       <Aura>
         <TuneScreen
           key={round}
-          askProfile={profile === null}
+          savedProfile={profile}
           onCancel={goHome}
           onDone={(result, asked) =>
             withTransition(() => {
@@ -248,6 +268,7 @@ export default function App() {
               setCheckIn(result)
               setEntryId(result.completedAt)
               setHistory((h) => addCheckIn(h, result))
+              setPickRoute(false)
               setStageNow('summary')
             })
           }
@@ -277,12 +298,15 @@ export default function App() {
         />
       ) : stage === 'summary' && checkIn ? (
         <CheckInSummary
+          key={round}
           result={checkIn}
           onStart={() => setStage('trip')}
           onRedo={restart}
+          onMinutes={pickMinutes}
+          onBinaural={pickBinaural}
+          onRoute={pickRoute ? pickedRoute : undefined}
           profile={profile}
           eyesClosed={heavyScreen(profile)}
-          place={<PlaceCard onPlace={(coords, weather) => applyPlace(checkIn, coords, weather)} />}
         >
           {scapes && feeds && (
             <SoundLab

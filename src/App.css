@@ -17,7 +17,7 @@
 }
 
 .first-launch .pv-logo {
-  width: 120px;
+  width: 92px;
 }
 
 .first-launch .pv-wordmark {
@@ -126,7 +126,7 @@
 
 .listen-logo img {
   display: block;
-  width: 64px;
+  width: 52px;
   height: auto;
   transform-origin: center;
   animation: logo-breath 6s ease-in-out infinite;
@@ -372,6 +372,114 @@
 .choice-grid--dense .choice {
   align-items: center;
   padding: var(--space-3) var(--space-2);
+}
+
+/* Numeric tuners: a stepped slider (TuneSlider). The value is the screen's one
+   big readout; a lime fill grows along a raised track to a lime disc. --p is
+   the thumb's place, 0…1. Ticks sit inside half a thumb at each end so they
+   line up with the thumb's centre. */
+.tune-slider {
+  --thumb: 28px;
+  --fill: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--p, 0));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.tune-slider-readout {
+  font: var(--text-readout);
+  color: var(--lime);
+  text-align: center;
+  transition: opacity 300ms ease;
+}
+[data-theme='day'] .tune-slider-readout { color: var(--ink); }
+.tune-slider.is-unset .tune-slider-readout { color: var(--ink-muted); }
+
+.tune-slider-input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.tune-slider-input:focus-visible { outline: 2px solid var(--lime); outline-offset: 4px; border-radius: var(--radius-pill); }
+
+.tune-slider-input::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: linear-gradient(to right, var(--lime) var(--fill), var(--surface-raised) var(--fill));
+}
+.tune-slider-input::-moz-range-track {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: linear-gradient(to right, var(--lime) var(--fill), var(--surface-raised) var(--fill));
+}
+.tune-slider-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((8px - 2px - var(--thumb)) / 2);
+  border-radius: 50%;
+  border: 3px solid var(--ground);
+  background: var(--lime);
+  box-shadow: var(--offset-ink);
+  transition: transform 200ms ease, background-color 300ms ease;
+}
+.tune-slider-input::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 3px solid var(--ground);
+  background: var(--lime);
+  box-shadow: var(--offset-ink);
+  transition: transform 200ms ease, background-color 300ms ease;
+}
+.tune-slider-input:active::-webkit-slider-thumb { transform: scale(1.12); background: var(--lime-bright); }
+.tune-slider-input:active::-moz-range-thumb { transform: scale(1.12); background: var(--lime-bright); }
+
+/* Unanswered: no fill, a dim thumb waiting at the start. */
+.tune-slider.is-unset .tune-slider-input::-webkit-slider-runnable-track { background: var(--surface-raised); }
+.tune-slider.is-unset .tune-slider-input::-moz-range-track { background: var(--surface-raised); }
+.tune-slider.is-unset .tune-slider-input::-webkit-slider-thumb { background: var(--ink-muted); box-shadow: none; }
+.tune-slider.is-unset .tune-slider-input::-moz-range-thumb { background: var(--ink-muted); box-shadow: none; }
+
+.tune-slider-ticks {
+  position: relative;
+  height: 28px;
+  margin: calc(var(--space-2) * -1) calc(var(--thumb) / 2) 0;
+}
+.tune-slider-tick {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  transform: translateX(-50%);
+  font: var(--text-numeric);
+  color: var(--ink-muted);
+}
+.tune-slider-tick i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.tune-slider-tick.is-passed i { background: var(--lime); }
+.tune-slider-tick.is-on { color: var(--ink); }
+[data-theme='day'] .tune-slider-tick.is-passed i { background: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tune-slider-input::-webkit-slider-thumb { transition: none; }
+  .tune-slider-input::-moz-range-thumb { transition: none; }
 }
 
 /* A suggestion from earlier answers: a lime outline, never a pre-selection. */
@@ -1057,14 +1165,14 @@
 }
 
 .home-mark {
-  width: 170px;
+  width: 132px;
   transform-origin: 50% 55%;
   /* One breath: in 40 %, out 60 % (the pacer's ratio), 4 s ≈ 15 breaths/min. */
   animation: home-breathe 4s ease-in-out infinite;
   transition: width 900ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .home.is-settled .home-mark {
-  width: 130px;
+  width: 100px;
   /* Calmer once the menu is up: slower and shallower. */
   animation-name: home-breathe-soft;
   animation-duration: 6s;
@@ -1127,16 +1235,17 @@
   background: rgb(var(--btn-c) / 0.18);
 }
 
+/* --mark-edge carries the Day offset shadow (components.css) through the breath. */
 @keyframes home-breathe {
-  0% { transform: scale(0.9); filter: drop-shadow(0 0 0 transparent); opacity: 0.85; }
-  40% { transform: scale(1.06); filter: drop-shadow(0 0 22px rgb(184 254 30 / 0.45)); opacity: 1; }
-  100% { transform: scale(0.9); filter: drop-shadow(0 0 0 transparent); opacity: 0.85; }
+  0% { transform: scale(0.9); filter: var(--mark-edge, drop-shadow(0 0 0 transparent)) drop-shadow(0 0 0 transparent); opacity: 0.85; }
+  40% { transform: scale(1.06); filter: var(--mark-edge, drop-shadow(0 0 0 transparent)) drop-shadow(0 0 22px rgb(184 254 30 / 0.45)); opacity: 1; }
+  100% { transform: scale(0.9); filter: var(--mark-edge, drop-shadow(0 0 0 transparent)) drop-shadow(0 0 0 transparent); opacity: 0.85; }
 }
 
 @keyframes home-breathe-soft {
-  0% { transform: scale(0.97); filter: drop-shadow(0 0 0 transparent); }
-  40% { transform: scale(1.02); filter: drop-shadow(0 0 12px rgb(184 254 30 / 0.3)); }
-  100% { transform: scale(0.97); filter: drop-shadow(0 0 0 transparent); }
+  0% { transform: scale(0.97); filter: var(--mark-edge, drop-shadow(0 0 0 transparent)) drop-shadow(0 0 0 transparent); }
+  40% { transform: scale(1.02); filter: var(--mark-edge, drop-shadow(0 0 0 transparent)) drop-shadow(0 0 12px rgb(184 254 30 / 0.3)); }
+  100% { transform: scale(0.97); filter: var(--mark-edge, drop-shadow(0 0 0 transparent)) drop-shadow(0 0 0 transparent); }
 }
 
 @keyframes home-fade-in {
@@ -1371,7 +1480,7 @@
    screen tall; the affect map is the part that gives way, shrinking to the
    height that is left. Only an opened "Variables" / "Sound lab" panel may
    scroll, inside the screen. */
-.checkin { gap: var(--space-4); padding-top: var(--space-4); }
+.checkin { gap: var(--space-4); padding-top: var(--space-1); }
 .checkin .tune-stage { gap: var(--space-4); }
 .checkin .checkin-title { margin: var(--space-2) 0 0; }
 .checkin .choice { padding: var(--space-3) var(--space-4); }
@@ -1452,7 +1561,7 @@
    tighten up to fit a phone without scrolling. */
 .home:has(.safety) .home-center,
 .home:has(.safety) .home-gate { gap: var(--space-4); }
-.home.is-settled:has(.safety) .home-mark { width: 96px; }
+.home.is-settled:has(.safety) .home-mark { width: 76px; }
 .first-launch:has(.safety) { gap: var(--space-4); padding-top: 0; }
 .safety { gap: var(--space-4); }
 .safety-list { gap: var(--space-2); }
@@ -1466,3 +1575,8 @@
   gap: var(--space-4);
 }
 .summary-go .pv-primary { flex: 0 1 auto; }
+.summary-length { width: 100%; align-items: center; }
+.summary-pick { justify-content: center; }
+.summary-length .toggle-row { justify-content: center; align-items: center; flex-wrap: nowrap; gap: var(--space-4); }
+.summary-length-value { min-width: 6ch; text-align: center; font: var(--text-body); }
+.summary-binaural-hint { margin: 0; text-align: center; color: var(--ink-muted); }

@@ -37,6 +37,7 @@ export const it: Strings = {
 
   dest: { calm: 'Calma', focus: 'Focus', energy: 'Energia', sleep: 'Sonno', connect: 'Connessione' },
   destPlace: { calm: 'Riva', focus: 'Bottega', energy: 'Vetta', sleep: 'Grotta', connect: 'Piazza' },
+  need: { calm: 'Ridurre lo stress', energy: 'Aumentare la mia energia vitale', connect: 'Socializzare di più' },
   weather: {
     clear: 'Sereno',
     breezy: 'Brezza',
@@ -74,6 +75,12 @@ export const it: Strings = {
     body: 'Il corpo in numeri (facoltativo)',
     profile: 'Qualcosa su di te',
     setting: "Come ascolti e quanto rumore c'è?",
+    screenHours: 'Quante ore al giorno passi davanti a uno schermo?',
+    practices: 'Quante attività spirituali o religiose fai in un anno?',
+    dreams: 'Quanti sogni riesci a ricordare in una settimana?',
+    covidDoses: 'Sei vaccinato contro il covid? Quante volte?',
+    orgasmsWeek: 'Quanti orgasmi hai di solito a settimana?',
+    need: 'Qual è il tuo bisogno prioritario?',
   },
 
   tune: {
@@ -130,6 +137,15 @@ export const it: Strings = {
     soundLab: 'Laboratorio del suono',
     eyesClosed: "Tanto schermo oggi: prova questo viaggio a occhi chiusi.",
     again: 'Accorda di nuovo',
+    binaural: 'Battimenti binaurali',
+    binauralOn: 'Sì',
+    binauralOff: 'No',
+    binauralOnHint: 'Con le cuffie. Prima di iniziare si fa un controllo veloce.',
+    binauralOffHint: 'Con l’altoparlante senti un battimento monoaurale più dolce.',
+    pickGoal: 'Dove vuoi andare?',
+    goalTouch: 'Tocca la mappa dove vuoi arrivare. Trascina per regolare.',
+    pickWhich: 'Quale punto posizionare',
+    to: (dest) => `Verso: ${dest}`,
   },
 
   place: {
@@ -185,6 +201,7 @@ export const it: Strings = {
     level: 'Volume',
     planets: 'Pianeti',
     tunnel: 'Tunnel',
+    garden: 'Giardino',
     visualsAria: (now, next) => `Visual: ${now}. Passa a ${next}`,
     showControls: 'Mostra i controlli',
     hideControls: 'Nascondi i controlli',

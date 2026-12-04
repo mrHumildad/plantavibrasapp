@@ -2,13 +2,17 @@ import { useEffect, useRef } from 'react'
 import type { NoteEvent } from '../audio/layers/padLayer'
 import type { AffectPoint } from '../audio/tone'
 import { quadrantOf, type Quadrant } from '../checkin/scoring'
+import type { Scape } from '../scape/scape'
 import { createTunnelScene, type TunnelScene } from '../trip/tunnelScene'
+import { visualFromScape } from '../trip/visualMap'
 
 interface TunnelCanvasProps {
   from: AffectPoint
   to: AffectPoint
   /** 0…1 along the trip (session clock). */
   progress: number
+  /** The sound at this moment of the trip: drives every speed and size (picture.ts). */
+  scape: Scape | null
   playing: boolean
   seed: number
   look?: { palette: [string, string]; glowCap: number; maxEventsPerSecond: number }
@@ -30,7 +34,7 @@ function token(name: string, fallback: string) {
 }
 
 /** Full-bleed 3D tunnel behind the trip screen: the camera rides the route. */
-export function TunnelCanvas({ from, to, progress, playing, seed, look, subscribeNotes, onUnavailable }: TunnelCanvasProps) {
+export function TunnelCanvas({ from, to, progress, scape, playing, seed, look, subscribeNotes, onUnavailable }: TunnelCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const sceneRef = useRef<TunnelScene | null>(null)
 
@@ -78,6 +82,10 @@ export function TunnelCanvas({ from, to, progress, playing, seed, look, subscrib
   useEffect(() => {
     sceneRef.current?.setProgress(progress)
   }, [progress])
+
+  useEffect(() => {
+    if (scape) sceneRef.current?.setParams(visualFromScape(scape))
+  }, [scape])
 
   useEffect(() => {
     sceneRef.current?.setPlaying(playing)

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="28 82 456 348" role="img" aria-label="Plantavibras">
+  <!-- Plantavibras ((~)) mark, master drawing.
+       Rings are concentric arcs centred on the tilde (r 140 and 210, ±48° each side),
+       so the whole mark fits inside a circle of r 227: safe in round and square masks.
+       The viewBox is cropped to the ink (centre 256,256), so CSS width = visible width.
+       App icons and splash are generated from this file by scripts/brand-assets.py.
+       One stroke weight, round ends. Gradient: a slight radial shift around brand lime #B8FE1E. -->
+  <defs>
+    <radialGradient id="pv-lime" gradientUnits="userSpaceOnUse" cx="256" cy="256" r="228">
+      <stop offset="0" stop-color="#D8FF6A"/>
+      <stop offset="0.5" stop-color="#B8FE1E"/>
+      <stop offset="1" stop-color="#9EE512"/>
+    </radialGradient>
+  </defs>
+  <g fill="none" stroke="url(#pv-lime)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M115.49 99.95 A210 210 0 0 0 115.49 412.05"/>
+    <path d="M162.33 151.96 A140 140 0 0 0 162.33 360.04"/>
+    <path d="M178 282 C198 226 228 224 256 256 C284 288 314 286 334 230"/>
+    <path d="M349.67 151.96 A140 140 0 0 1 349.67 360.04"/>
+    <path d="M396.51 99.95 A210 210 0 0 1 396.51 412.05"/>
+  </g>
+</svg>

@@ -8,7 +8,8 @@ import { Aura } from '../components/Aura'
 import { PlayButton } from '../components/PlayButton'
 import { ToneReadout } from '../components/ToneReadout'
 import { TripCanvas } from '../components/TripCanvas'
-import { loadTripVisual, saveTripVisual, type TripVisual } from '../trip/visualChoice'
+import { loadTripVisual, nextTripVisual, saveTripVisual, type TripVisual } from '../trip/visualChoice'
+import { LANDSCAPE_PRESETS } from '../scape/personalize'
 import type { VisualOptions } from '../scape/personalize'
 import type { Scape } from '../scape/scape'
 import { HeadphoneStep } from './HeadphoneStep'
@@ -16,6 +17,7 @@ import { useT } from '../i18n/context'
 
 // Three.js is only fetched when the tunnel is chosen.
 const TunnelCanvas = lazy(() => import('../components/TunnelCanvas').then((m) => ({ default: m.TunnelCanvas })))
+const GardenCanvas = lazy(() => import('../components/GardenCanvas').then((m) => ({ default: m.GardenCanvas })))
 
 interface ListenScreenProps {
   plan: SoundPlan
@@ -126,10 +128,11 @@ export function ListenScreen({
   const flowing = core.playing || fadingOut
   const immersive = flowing && controlsHidden && !ended
   const [visual, setVisual] = useState<TripVisual>(loadTripVisual)
-  // Not saved: the person may still prefer the tunnel on another device.
+  // WebGL unavailable (Tunnel or Garden): back to the planets. Not saved: the
+  // person may still prefer the 3D view on another device.
   const tunnelUnavailable = useCallback(() => setVisual('planets'), [])
   const toggleVisual = () => {
-    const next: TripVisual = visual === 'planets' ? 'tunnel' : 'planets'
+    const next = nextTripVisual(visual)
     setVisual(next)
     saveTripVisual(next)
   }
@@ -142,9 +145,26 @@ export function ListenScreen({
             from={route.start}
             to={route.destination}
             progress={position?.progress ?? 0}
+            scape={s}
             playing={flowing || ended}
             seed={look?.seed ?? plan.seed ?? 1}
             look={look}
+            subscribeNotes={core.subscribeNotes}
+            onUnavailable={tunnelUnavailable}
+          />
+        </Suspense>
+      )}
+      {listenMode && s && visual === 'garden' && route && (
+        <Suspense fallback={null}>
+          <GardenCanvas
+            scape={s}
+            progress={position?.progress ?? 0}
+            from={fromQ}
+            to={toQ}
+            playing={flowing || ended}
+            seed={look?.seed ?? plan.seed ?? 1}
+            look={look}
+            fallbackForm={LANDSCAPE_PRESETS.forest.garden}
             subscribeNotes={core.subscribeNotes}
             onUnavailable={tunnelUnavailable}
           />
@@ -225,12 +245,9 @@ export function ListenScreen({
                 type="button"
                 className="pv-quiet"
                 onClick={toggleVisual}
-                aria-label={t.trip.visualsAria(
-                  visual === 'planets' ? t.trip.planets : t.trip.tunnel,
-                  visual === 'planets' ? t.trip.tunnel : t.trip.planets,
-                )}
+                aria-label={t.trip.visualsAria(t.trip[visual], t.trip[nextTripVisual(visual)])}
               >
-                {visual === 'planets' ? t.trip.planets : t.trip.tunnel}
+                {t.trip[visual]}
               </button>
               <button type="button" className="pv-quiet" onClick={onHome}>
                 {t.common.home}
@@ -254,7 +271,7 @@ export function ListenScreen({
           aria-pressed={!immersive}
           onClick={() => setControlsHidden(!controlsHidden)}
         >
-          <img src="/logo.png" alt="" width={764} height={346} />
+          <img src="/logo-mark.svg" alt="" width={456} height={348} />
         </button>
       )}
     </Aura>

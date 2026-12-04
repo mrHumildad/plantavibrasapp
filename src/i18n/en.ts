@@ -44,6 +44,8 @@ export const en = {
   dest: { calm: 'Calm', focus: 'Focus', energy: 'Energy', sleep: 'Sleep', connect: 'Connect' },
   /** The places on the destination tuner. */
   destPlace: { calm: 'Shore', focus: 'Workshop', energy: 'Summit', sleep: 'Cave', connect: 'Square' },
+  /** The form's priority needs, each one a destination. */
+  need: { calm: 'Reduce stress', energy: 'More vital energy', connect: 'Socialize more' },
   weather: {
     clear: 'Clear',
     breezy: 'Breezy',
@@ -83,6 +85,12 @@ export const en = {
     body: 'Body counts (optional)',
     profile: 'A few things about you',
     setting: 'How are you listening, and how noisy is it?',
+    screenHours: 'How many hours a day do you spend looking at a screen?',
+    practices: 'How many spiritual or religious activities do you do in a year?',
+    dreams: 'How many dreams can you remember in a week?',
+    covidDoses: 'Are you vaccinated against covid? How many times?',
+    orgasmsWeek: 'How many orgasms do you usually have a week?',
+    need: 'What is your priority need?',
   },
 
   tune: {
@@ -141,6 +149,15 @@ export const en = {
     soundLab: 'Sound lab',
     eyesClosed: 'A lot of screen today: try this trip with your eyes closed.',
     again: 'Check in again',
+    binaural: 'Binaural beats',
+    binauralOn: 'On',
+    binauralOff: 'Off',
+    binauralOnHint: 'With headphones. A quick check runs before you play.',
+    binauralOffHint: 'On a speaker you hear a gentler monaural beat.',
+    pickGoal: 'Where do you want to go?',
+    goalTouch: 'Touch the map where you want to arrive. Drag to adjust.',
+    pickWhich: 'Which point to place',
+    to: (dest: string) => `To: ${dest}`,
   },
 
   place: {
@@ -196,6 +213,7 @@ export const en = {
     level: 'Level',
     planets: 'Planets',
     tunnel: 'Tunnel',
+    garden: 'Garden',
     visualsAria: (now: string, next: string) => `Visuals: ${now}. Switch to ${next}`,
     showControls: 'Show controls',
     hideControls: 'Hide controls',

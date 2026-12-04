@@ -9,8 +9,10 @@ import { browserStore, type KeyValueStore } from '../history/history'
 export const PROFILE_KEY = 'pv.profile'
 export const PROFILE_VERSION = 1
 
+/** The form's marks (0, 1, 4, 12, 52, 365); the tuner steps 0 … 365 one by one. */
 export const PRACTICE_CHOICES = [0, 1, 4, 12, 52, 365] as const
-export type PracticesPerYear = (typeof PRACTICE_CHOICES)[number]
+export const PRACTICES_MAX = 365
+export type PracticesPerYear = number
 
 export const SLEEP_SOUNDS = ['silence', 'rain', 'sea', 'fan', 'melody'] as const
 export type SleepSound = (typeof SLEEP_SOUNDS)[number]
@@ -43,7 +45,7 @@ export function parseProfile(raw: unknown): Profile | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   const p: Profile = {}
-  if ((PRACTICE_CHOICES as readonly unknown[]).includes(r.practicesPerYear)) p.practicesPerYear = r.practicesPerYear as PracticesPerYear
+  if (intIn(r.practicesPerYear, 0, PRACTICES_MAX)) p.practicesPerYear = r.practicesPerYear
   if ((SLEEP_SOUNDS as readonly unknown[]).includes(r.fallAsleepTo)) p.fallAsleepTo = r.fallAsleepTo as SleepSound
   if (intIn(r.screenHours, 0, 24)) p.screenHours = r.screenHours
   if (intIn(r.plants, 0, PLANTS_MAX)) p.plants = r.plants

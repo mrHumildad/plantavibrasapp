@@ -1,6 +1,7 @@
 /**
  * Sound → picture. Every visual element takes its colour, speed and shape
  * from the parameters lalluvia's engine uses, so what you see is what plays.
+ * The numbers live in src/wiring/picture.ts.
  * Pure functions: tested in Node; the canvas only draws what these return.
  *
  * Safety (design system + spec): nothing flashes faster than 3 per second.
@@ -10,50 +11,26 @@
 
 import type { NoteEvent } from '../audio/layers/padLayer'
 import type { Scape } from '../scape/scape'
+import { pictureFromScape } from '../wiring/apply'
+import { PICTURE } from '../wiring/picture'
+import type { VisualParams } from '../wiring/visuals'
+
+export type { VisualParams } from '../wiring/visuals'
 
 export const MAX_EVENTS_PER_SECOND = 3
 export const MIN_FADE_IN_SECONDS = 0.4
 
-export interface VisualParams {
-  /** Seconds for a planet to travel from the centre to the edge (lalluvia velSpacial = duracion × 200 ms). */
-  planetTravelSeconds: number
-  /** Planet end size as a fraction of the short screen side. */
-  planetEndSize: number
-  /** Rain: number of drops on screen (lalluvia gotas 33; 50 / reso). */
-  rainDrops: number
-  /** Rain: fall speed in screen heights per second (higher band → faster). */
-  rainSpeed: number
-  /** Rain: streak length as a fraction of screen height (higher Q → longer, thinner). */
-  rainLength: number
-  /** Rain: stroke width in CSS px (lalluvia grosor = reso² / 12 + 0.4). */
-  rainWidth: number
-  /** Rain: opacity 0…1 (lalluvia tonoGris = volume × 2.5). */
-  rainAlpha: number
-  /** Rain: slant in radians, from the wind ("flow"). */
-  rainSlant: number
-  /** Aura glow strength 0…1, from pad brightness. */
-  glow: number
-  /** Seconds a locator line stays (the note's release). */
-  lineSeconds: number
-}
-
+/**
+ * Sound → picture: every trip animation value comes from the table in
+ * src/wiring/picture.ts (the sound expert's file), clamped to the safe ranges
+ * in src/wiring/visuals.ts.
+ */
 function clamp(v: number, min: number, max: number) {
   return Math.min(max, Math.max(min, v))
 }
 
 export function visualFromScape(s: Scape): VisualParams {
-  return {
-    planetTravelSeconds: clamp(s.pad.noteSeconds * 1.5, 4, 40),
-    planetEndSize: clamp(0.03 + (0.12 * s.pad.level) / Math.sqrt(Math.max(1, s.pad.voices)), 0.02, 0.12),
-    rainDrops: Math.round(clamp(15 + 280 * s.rain.level, 0, 300)),
-    rainSpeed: clamp(0.25 + s.rain.bandHz / 1600, 0.2, 2.2),
-    rainLength: clamp(0.02 + s.rain.q / 120, 0.02, 0.12),
-    rainWidth: clamp(0.4 + (s.rain.q * s.rain.q) / 60, 0.4, 2.8),
-    rainAlpha: clamp(0.12 + s.rain.level * 0.9, 0, 0.75),
-    rainSlant: clamp(s.rain.flow, 0, 1) * 0.35,
-    glow: clamp((s.pad.brightnessHz - 300) / 4000, 0.1, 1),
-    lineSeconds: clamp(s.pad.noteSeconds * s.pad.release, 1, 20),
-  }
+  return pictureFromScape(s, PICTURE)
 }
 
 export interface PlanetSpec {

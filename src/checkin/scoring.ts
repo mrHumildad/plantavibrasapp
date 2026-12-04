@@ -18,6 +18,8 @@
  */
 
 import type { AffectPoint } from '../audio/tone'
+import { wireCheckIn, type Wiring } from '../wiring/apply'
+import { WIRING } from '../wiring/tuners'
 
 export type DestinationId = 'calm' | 'focus' | 'energy' | 'sleep' | 'connect'
 export const DESTINATION_IDS: readonly DestinationId[] = ['calm', 'focus', 'energy', 'sleep', 'connect']
@@ -42,14 +44,25 @@ export type Noise = (typeof NOISES)[number]
 export const SESSION_MINUTE_CHOICES = [1, 5, 10, 20, 40] as const
 export type SessionMinutes = (typeof SESSION_MINUTE_CHOICES)[number]
 
-/** 15 stands for "15 or more". */
+/** Open loops 0 … 15, one by one; 15 stands for "15 or more". */
+export const OPEN_LOOPS_MAX = 15
+/** The old picker's steps (still used by the mock history). */
 export const OPEN_LOOP_CHOICES = [0, 1, 3, 7, 15] as const
-export type OpenLoops = (typeof OPEN_LOOP_CHOICES)[number]
+export type OpenLoops = number
 
 /** 10 stands for "10 or more". */
 export const SLEEP_HOURS_MAX = 10
 /** 4 stands for "4 or more". */
 export const CAFFEINE_MAX = 4
+
+/** From the "Breve test vibracional" form: dreams remembered a week (0–7). */
+export const DREAMS_WEEK_MAX = 7
+/** Covid vaccine doses (0–6). */
+export const COVID_DOSES_MAX = 6
+/** Orgasms a week; 10 stands for "10 or more". */
+export const ORGASMS_WEEK_MAX = 10
+/** The form's "priority need", each one a destination. */
+export const NEED_DESTINATIONS = ['calm', 'energy', 'connect'] as const satisfies readonly DestinationId[]
 
 /** Raw answers, exactly as the person gave them. */
 export interface CheckInAnswers {
@@ -72,6 +85,10 @@ export interface CheckInAnswers {
   breathTapBpm?: number
   /** Coffees, teas or mate so far today (4 = 4 or more). */
   caffeine?: number
+  /** Form tuners (health and private data: on this device only). Not scored yet. */
+  dreamsWeek?: number
+  covidDoses?: number
+  orgasmsWeek?: number
 }
 
 /** Scaled factors, each −1…+1. */
@@ -200,13 +217,48 @@ export function quadrantOf(point: AffectPoint): Quadrant {
   return point.arousal >= 0 ? 'tense' : 'fatigued'
 }
 
+/** The destination whose point lies nearest to a point picked on the map. */
+export function nearestDestination(point: AffectPoint): DestinationId {
+  let best: DestinationId = DESTINATION_IDS[0]
+  let bestD = Infinity
+  for (const id of DESTINATION_IDS) {
+    const p = DESTINATIONS[id]
+    const d = Math.hypot(p.valence - point.valence, p.arousal - point.arousal)
+    if (d < bestD) {
+      bestD = d
+      best = id
+    }
+  }
+  return best
+}
+
+/**
+ * The same check-in, steered from a start and to a goal the person placed on
+ * the map themself (Vibrate). The goal keeps its exact point; its name, breath
+ * target and sound come from the nearest destination.
+ */
+export function withRoute(result: CheckInResult, start: AffectPoint, goal: AffectPoint): CheckInResult {
+  return {
+    ...result,
+    start,
+    startQuadrant: quadrantOf(start),
+    destination: { id: nearestDestination(goal), point: goal },
+  }
+}
+
 export const usesHeadphones = (a: Pick<CheckInAnswers, 'listening'>) => a.listening === 'headphones'
 
-export function scoreCheckIn(answers: CheckInAnswers, now: Date = new Date()): CheckInResult {
+/**
+ * Score a check-in. The tuner table's start.* and B.landscape lines
+ * (src/wiring/tuners.ts) then shift the start point and pick B's landscape;
+ * `answers.landscape` carries the result.
+ */
+export function scoreCheckIn(answers: CheckInAnswers, now: Date = new Date(), wiring: Wiring = WIRING): CheckInResult {
   const factors = scaleFactors(answers)
-  const start = startPoint(factors)
+  const wired = wireCheckIn(answers, startPoint(factors), wiring)
+  const start = wired.start
   return {
-    answers,
+    answers: wired.landscape === answers.landscape ? answers : { ...answers, landscape: wired.landscape },
     factors,
     start,
     startQuadrant: quadrantOf(start),
@@ -219,7 +271,16 @@ export function scoreCheckIn(answers: CheckInAnswers, now: Date = new Date()): C
  * What a skipped tuner counts as: a middling, unremarkable answer. Listening
  * falls back to the speaker, so nothing binaural plays on a guess (AS-8).
  */
-export const SKIP_DEFAULTS: Omit<CheckInAnswers, 'heartbeats10s' | 'breaths30s' | 'breathTapBpm' | 'caffeine'> = {
+type OptionalAnswer =
+  | 'heartbeats10s'
+  | 'breaths30s'
+  | 'breathTapBpm'
+  | 'caffeine'
+  | 'dreamsWeek'
+  | 'covidDoses'
+  | 'orgasmsWeek'
+
+export const SKIP_DEFAULTS: Omit<CheckInAnswers, OptionalAnswer> = {
   weather: 'overcast',
   tight: [],
   sleepHours: 7,
@@ -241,5 +302,8 @@ export function fillSkipped(draft: Partial<CheckInAnswers>): CheckInAnswers {
   if (draft.breaths30s) answers.breaths30s = draft.breaths30s
   if (draft.breathTapBpm) answers.breathTapBpm = draft.breathTapBpm
   if (draft.caffeine !== undefined) answers.caffeine = draft.caffeine
+  if (draft.dreamsWeek !== undefined) answers.dreamsWeek = draft.dreamsWeek
+  if (draft.covidDoses !== undefined) answers.covidDoses = draft.covidDoses
+  if (draft.orgasmsWeek !== undefined) answers.orgasmsWeek = draft.orgasmsWeek
   return answers
 }

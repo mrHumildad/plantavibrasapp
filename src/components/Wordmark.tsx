@@ -9,7 +9,7 @@ interface WordmarkProps {
 export function Wordmark({ withMark = true, as: Tag = 'h1' }: WordmarkProps) {
   return (
     <div className="pv-lockup">
-      {withMark && <img className="pv-logo" src="/logo.png" alt="" width={764} height={346} />}
+      {withMark && <img className="pv-logo" src="/logo-mark.svg" alt="" width={456} height={348} />}
       <Tag className="pv-wordmark">Plantavibras</Tag>
     </div>
   )

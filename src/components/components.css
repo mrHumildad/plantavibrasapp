@@ -49,8 +49,9 @@
   min-height: 100svh;
   display: flex;
   flex-direction: column;
+  /* Top: the status-bar inset plus a gap, so top bars (Tune · Menu) never touch the edge. */
   padding:
-    var(--safe-top)
+    calc(var(--safe-top) + var(--space-3))
     max(var(--space-6), var(--safe-right))
     max(var(--space-8), var(--safe-bottom))
     max(var(--space-6), var(--safe-left));
@@ -65,9 +66,16 @@
 }
 
 .pv-logo {
-  width: 160px;
+  /* The mark is about 4:3 (logo-mark.svg); widths are its visible ink width. */
+  width: 120px;
   height: auto;
   display: block;
+}
+
+/* Day: lime alone is 1.1:1 on mist, so the mark gets a hard black offset, like the wordmark. */
+[data-theme='day'] .pv-logo {
+  --mark-edge: drop-shadow(3px 3px 0 var(--black));
+  filter: var(--mark-edge);
 }
 
 .pv-wordmark {

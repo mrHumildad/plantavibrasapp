@@ -20,7 +20,7 @@ import * as THREE from 'three'
 import type { NoteEvent } from '../audio/layers/padLayer'
 import type { AffectPoint } from '../audio/tone'
 import { mulberry32 } from '../scape/random'
-import { MAX_EVENTS_PER_SECOND, MIN_FADE_IN_SECONDS, createRateLimiter } from './visualMap'
+import { MAX_EVENTS_PER_SECOND, MIN_FADE_IN_SECONDS, createRateLimiter, type VisualParams } from './visualMap'
 
 export interface TunnelScene {
   setPoints(from: AffectPoint, to: AffectPoint): void
@@ -28,6 +28,8 @@ export interface TunnelScene {
   setProgress(progress: number): void
   setPlaying(playing: boolean): void
   setColors(from: string, to: string, ink: string): void
+  /** The sound at this moment of the trip, as picture values (src/wiring/picture.ts). */
+  setParams(v: VisualParams): void
   note(e: NoteEvent): void
   resize(): void
   dispose(): void
@@ -45,10 +47,25 @@ const UP = new THREE.Vector3(0, 1, 0)
 const SAMPLES = 300
 const RINGS = 56
 const LENGTH = 150
-/** Slow travelling wave along the rings: far below the 3 flashes/s limit. */
-const WAVE_HZ = 0.08
-/** A note's glow decays over this many seconds. */
-const NOTE_DECAY_SECONDS = 3
+/**
+ * Until the first sound arrives: the fixed values used before 4 Dec 2026.
+ * After that, every one comes from the sound (src/wiring/picture.ts). The
+ * ring wave stays far below the 3 flashes/s limit (visuals.ts caps it at 0.25 Hz).
+ */
+const START = {
+  ringWaveHz: 0.08,
+  ringWobble: 0.05,
+  ringSpin: 0.2,
+  ringGlowSeconds: 3,
+  particleSpeed: 0.035,
+  particleSwirl: 0.1,
+  particleSize: 0.3,
+  particleAlpha: 0.75,
+  fogDensity: 0.012,
+  starAlpha: 0.45,
+  beaconSpin: 0.5,
+  glow: 0.6,
+}
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const at = (arr: THREE.Vector3[], i: number) => arr[i] as THREE.Vector3
@@ -65,6 +82,8 @@ interface Glow {
   born: number
   strength: number
   fadeIn: number
+  /** Seconds to fade, fixed at the note's birth. */
+  decay: number
 }
 
 export function createTunnelScene(canvas: HTMLCanvasElement, options: TunnelOptions = {}): TunnelScene {
@@ -80,7 +99,9 @@ export function createTunnelScene(canvas: HTMLCanvasElement, options: TunnelOpti
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75))
   renderer.setClearColor(0x000000, 0)
   const scene = new THREE.Scene()
-  scene.fog = new THREE.FogExp2(0x032201, 0.012)
+  const fog = new THREE.FogExp2(0x032201, START.fogDensity)
+  scene.fog = fog
+  let look = { ...START }
   const camera = new THREE.PerspectiveCamera(72, 1, 0.1, 700)
   let last = performance.now()
 
@@ -121,7 +142,7 @@ export function createTunnelScene(canvas: HTMLCanvasElement, options: TunnelOpti
   }
   const starGeo = new THREE.BufferGeometry()
   starGeo.setAttribute('position', new THREE.BufferAttribute(stars, 3))
-  const starMat = new THREE.PointsMaterial({ size: 1.2, color: 0xf0f4ed, fog: false, transparent: true, opacity: 0.45 })
+  const starMat = new THREE.PointsMaterial({ size: 1.2, color: 0xf0f4ed, fog: false, transparent: true, opacity: START.starAlpha })
   scene.add(new THREE.Points(starGeo, starMat))
 
   // Hexagonal rings.
@@ -176,20 +197,16 @@ export function createTunnelScene(canvas: HTMLCanvasElement, options: TunnelOpti
   const pGeo = new THREE.BufferGeometry()
   pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3))
   pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3))
-  scene.add(
-    new THREE.Points(
-      pGeo,
-      new THREE.PointsMaterial({
-        size: 0.3,
-        map: dotTex,
-        vertexColors: true,
-        transparent: true,
-        opacity: 0.75,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    ),
-  )
+  const pMat = new THREE.PointsMaterial({
+    size: START.particleSize,
+    map: dotTex,
+    vertexColors: true,
+    transparent: true,
+    opacity: START.particleAlpha,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  })
+  scene.add(new THREE.Points(pGeo, pMat))
 
   // Two beacons: start and destination (no labels).
   function makeBeacon() {
@@ -217,7 +234,10 @@ export function createTunnelScene(canvas: HTMLCanvasElement, options: TunnelOpti
   let shown = 0
   let playing = false
   let time = 0
-  let flow = 0
+  // Phases accumulate, so a speed that follows the sound never makes anything jump.
+  let wavePhase = 0
+  let travel = 0
+  let swirl = 0
   let raf = 0
   let disposed = false
   const glows: Glow[] = []
@@ -288,38 +308,40 @@ export function createTunnelScene(canvas: HTMLCanvasElement, options: TunnelOpti
     time += dt
     // Paused: everything drifts at a quarter speed.
     const pace = motion * (playing ? 1 : 0.25)
-    flow += dt * pace
+    wavePhase += dt * pace * look.ringWaveHz * Math.PI * 2
+    travel += dt * pace * look.particleSpeed
+    swirl += dt * pace * look.particleSwirl
     // The session clock moves in 250 ms steps; glide the camera between them.
     shown += (progress - shown) * Math.min(dt * 2, 1)
 
     const camU = cameraU()
     rings.forEach((r, j) => {
       const t = ringT[j] as number
-      const wave = 0.5 + 0.5 * Math.sin(flow * WAVE_HZ * Math.PI * 2 - j * 0.35)
+      const wave = 0.5 + 0.5 * Math.sin(wavePhase - j * 0.35)
       let glow = 0
       for (const g of glows) {
         const age = time - g.born
         const rise = Math.min(1, age / g.fadeIn)
-        const fall = Math.max(0, 1 - Math.max(0, age - g.fadeIn) / NOTE_DECAY_SECONDS)
+        const fall = Math.max(0, 1 - Math.max(0, age - g.fadeIn) / g.decay)
         glow += g.strength * rise * fall * Math.exp(-Math.abs(j - g.ring) * 0.6)
       }
-      r.scale.setScalar(tunnelRadius(t) * (1 + 0.05 * wave))
-      r.material.opacity = Math.min(0.85, (0.22 + 0.12 * wave + 0.45 * Math.min(1, glow)) * glowCap + 0.05)
-      r.rotateZ(dt * pace * (j % 2 ? 0.2 : -0.2))
+      r.scale.setScalar(tunnelRadius(t) * (1 + look.ringWobble * wave))
+      const base = (0.22 + 0.12 * wave) * (0.6 + 0.4 * look.glow)
+      r.material.opacity = Math.min(0.85, (base + 0.45 * Math.min(1, glow)) * glowCap + 0.05)
+      r.rotateZ(dt * pace * (j % 2 ? look.ringSpin : -look.ringSpin))
     })
     for (let i = glows.length - 1; i >= 0; i--) {
       const g = glows[i] as Glow
-      if (time - g.born > g.fadeIn + NOTE_DECAY_SECONDS) glows.splice(i, 1)
+      if (time - g.born > g.fadeIn + g.decay) glows.splice(i, 1)
     }
 
-    const speed = 0.03 + 0.015 * ((mix(from.arousal, to.arousal, shown) + 1) / 2)
     for (let q = 0; q < pCount; q++) {
-      const uu = ((pT[q] as number) + flow * speed) % 1
+      const uu = ((pT[q] as number) + travel) % 1
       sample(sp, uu, v1)
       sample(sn, uu, v2)
       sample(sb, uu, v3)
       const rad = tunnelRadius(uu) * (pRad[q] as number) * 0.95
-      const ang = (pAng[q] as number) + flow * 0.1
+      const ang = (pAng[q] as number) + swirl
       const ca = Math.cos(ang) * rad
       const sa = Math.sin(ang) * rad
       pPos[q * 3] = v1.x + v2.x * ca + v3.x * sa
@@ -333,10 +355,11 @@ export function createTunnelScene(canvas: HTMLCanvasElement, options: TunnelOpti
     ;(pGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true
     ;(pGeo.attributes.color as THREE.BufferAttribute).needsUpdate = true
 
-    beaconA.ico.rotation.x += dt * 0.4 * pace
-    beaconA.ico.rotation.y += dt * 0.5 * pace
-    beaconB.ico.rotation.x += dt * 0.4 * pace
-    beaconB.ico.rotation.y -= dt * 0.5 * pace
+    const spin = dt * pace * look.beaconSpin
+    beaconA.ico.rotation.x += spin * 0.8
+    beaconA.ico.rotation.y += spin
+    beaconB.ico.rotation.x += spin * 0.8
+    beaconB.ico.rotation.y -= spin
 
     // Camera rides the route, looking ahead.
     sample(sp, camU, v1)
@@ -368,6 +391,26 @@ export function createTunnelScene(canvas: HTMLCanvasElement, options: TunnelOpti
       starMat.color.set(inkHex)
       paint()
     },
+    setParams(v) {
+      look = {
+        ringWaveHz: v.ringWaveHz,
+        ringWobble: v.ringWobble,
+        ringSpin: v.ringSpin,
+        ringGlowSeconds: v.ringGlowSeconds,
+        particleSpeed: v.particleSpeed,
+        particleSwirl: v.particleSwirl,
+        particleSize: v.particleSize,
+        particleAlpha: v.particleAlpha,
+        fogDensity: v.fogDensity,
+        starAlpha: v.starAlpha,
+        beaconSpin: v.beaconSpin,
+        glow: v.glow,
+      }
+      fog.density = look.fogDensity
+      starMat.opacity = look.starAlpha
+      pMat.size = look.particleSize
+      pMat.opacity = look.particleAlpha
+    },
     note(e) {
       if (!playing || !allow(time)) return
       // A note lights the rings a little ahead of the camera; higher notes further on.
@@ -379,6 +422,7 @@ export function createTunnelScene(canvas: HTMLCanvasElement, options: TunnelOpti
         born: time,
         strength: (0.4 + 0.6 * e.velocity) * Math.max(0.3, e.gain),
         fadeIn: Math.max(MIN_FADE_IN_SECONDS, Math.min(2, e.seconds * 0.25)),
+        decay: look.ringGlowSeconds,
       })
     },
     resize() {

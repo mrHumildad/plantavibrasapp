@@ -13,12 +13,15 @@ import { isAffectPoint, legacyAfterPoint, tripEfficiency, type TripEfficiency } 
 import {
   BODY_SPOTS,
   CAFFEINE_MAX,
+  COVID_DOSES_MAX,
+  DREAMS_WEEK_MAX,
+  ORGASMS_WEEK_MAX,
   DESTINATION_IDS,
   INNER_WEATHERS,
   LANDSCAPES,
   LISTENINGS,
   NOISES,
-  OPEN_LOOP_CHOICES,
+  OPEN_LOOPS_MAX,
   SESSION_MINUTE_CHOICES,
   SLEEP_HOURS_MAX,
   scoreCheckIn,
@@ -41,6 +44,9 @@ export interface TripRecord {
   at: string
   /** Where the person placed themself on the feeling map after the trip, if they did. */
   after?: AffectPoint
+  /** The trip's own start and goal, when they differ from the check-in's (picked on the map for Vibrate). */
+  start?: AffectPoint
+  goal?: AffectPoint
 }
 
 export interface HistoryEntry {
@@ -84,7 +90,7 @@ export function isAnswers(a: unknown): a is CheckInAnswers {
     r.tight.every((s) => oneOf(BODY_SPOTS, s)) &&
     new Set(r.tight).size === r.tight.length &&
     intIn(r.sleepHours, 0, SLEEP_HOURS_MAX) &&
-    oneOf(OPEN_LOOP_CHOICES, r.openLoops) &&
+    intIn(r.openLoops, 0, OPEN_LOOPS_MAX) &&
     oneOf(DESTINATION_IDS, r.destination) &&
     oneOf(LANDSCAPES, r.landscape) &&
     oneOf(SESSION_MINUTE_CHOICES, r.minutes) &&
@@ -94,7 +100,10 @@ export function isAnswers(a: unknown): a is CheckInAnswers {
     optionalInt(r.breaths30s, 1, 30) &&
     (r.breathTapBpm === undefined ||
       (typeof r.breathTapBpm === 'number' && r.breathTapBpm >= TAP_PLAUSIBLE_BPM.min && r.breathTapBpm <= TAP_PLAUSIBLE_BPM.max)) &&
-    optionalInt(r.caffeine, 0, CAFFEINE_MAX)
+    optionalInt(r.caffeine, 0, CAFFEINE_MAX) &&
+    optionalInt(r.dreamsWeek, 0, DREAMS_WEEK_MAX) &&
+    optionalInt(r.covidDoses, 0, COVID_DOSES_MAX) &&
+    optionalInt(r.orgasmsWeek, 0, ORGASMS_WEEK_MAX)
   )
 }
 
@@ -102,18 +111,29 @@ function parseTrip(t: unknown): TripRecord | null {
   if (!t || typeof t !== 'object') return null
   const r = t as Record<string, unknown>
   if (!isTime(r.at)) return null
-  if (isAffectPoint(r.after)) return { at: r.at, after: { valence: r.after.valence, arousal: r.after.arousal } }
-  const legacy = legacyAfterPoint(r.after)
-  if (legacy) return { at: r.at, after: legacy }
-  return { at: r.at }
+  const trip: TripRecord = { at: r.at }
+  if (isAffectPoint(r.after)) trip.after = point(r.after)
+  else {
+    const legacy = legacyAfterPoint(r.after)
+    if (legacy) trip.after = legacy
+  }
+  if (isAffectPoint(r.start) && isAffectPoint(r.goal)) {
+    trip.start = point(r.start)
+    trip.goal = point(r.goal)
+  }
+  return trip
 }
+
+const point = (p: AffectPoint): AffectPoint => ({ valence: p.valence, arousal: p.arousal })
 
 function parseEntry(e: unknown): HistoryEntry | null {
   if (!e || typeof e !== 'object') return null
   const r = e as Record<string, unknown>
   if (!isTime(r.id) || !isAnswers(r.answers)) return null
   const trips = Array.isArray(r.trips) ? r.trips.map(parseTrip).filter((t): t is TripRecord => t !== null) : []
-  return { id: r.id, answers: r.answers, trips }
+  // The recurring-dream text (asked briefly on 4 Dec 2026) is no longer kept: drop it.
+  const { recurringDream: _dropped, ...answers } = r.answers as CheckInAnswers & { recurringDream?: unknown }
+  return { id: r.id, answers, trips }
 }
 
 /** Newest first. Bad entries are skipped, not fatal. */
@@ -156,15 +176,47 @@ export function addCheckIn(
   return save([entry, ...entries.filter((e) => e.id !== entry.id)], store)
 }
 
-/** A trip from this check-in arrived. */
+/** A trip from this check-in arrived; `route` when it was steered from points picked on the map. */
 export function addTrip(
   entries: HistoryEntry[],
   id: string,
   at: Date = new Date(),
   store: KeyValueStore | null = browserStore(),
+  route?: { start: AffectPoint; goal: AffectPoint },
+): HistoryEntry[] {
+  const trip: TripRecord = { at: at.toISOString() }
+  if (route) {
+    trip.start = point(route.start)
+    trip.goal = point(route.goal)
+  }
+  return save(
+    entries.map((e) => (e.id === id ? { ...e, trips: [...e.trips, trip] } : e)),
+    store,
+  )
+}
+
+/** The trip length picked for this check-in (chosen before each trip, not in Tune). */
+export function setEntryMinutes(
+  entries: HistoryEntry[],
+  id: string,
+  minutes: CheckInAnswers['minutes'],
+  store: KeyValueStore | null = browserStore(),
 ): HistoryEntry[] {
   return save(
-    entries.map((e) => (e.id === id ? { ...e, trips: [...e.trips, { at: at.toISOString() }] } : e)),
+    entries.map((e) => (e.id === id ? { ...e, answers: { ...e.answers, minutes } } : e)),
+    store,
+  )
+}
+
+/** The binaural switch on the summary: headphones (binaural, after the check) or speaker. */
+export function setEntryListening(
+  entries: HistoryEntry[],
+  id: string,
+  listening: CheckInAnswers['listening'],
+  store: KeyValueStore | null = browserStore(),
+): HistoryEntry[] {
+  return save(
+    entries.map((e) => (e.id === id ? { ...e, answers: { ...e.answers, listening } } : e)),
     store,
   )
 }
@@ -226,12 +278,14 @@ export function moodChanges(entries: HistoryEntry[]): MoodChange[] {
     const r = resultOf(e)
     for (const t of trips) {
       const after = t.after as AffectPoint
+      const start = t.start ?? r.start
+      const goal = t.goal ?? r.destination.point
       out.push({
         at: t.at,
-        start: r.start,
-        goal: r.destination.point,
+        start,
+        goal,
         after,
-        efficiency: tripEfficiency(r.start, r.destination.point, after),
+        efficiency: tripEfficiency(start, goal, after),
       })
     }
   }
@@ -239,9 +293,9 @@ export function moodChanges(entries: HistoryEntry[]): MoodChange[] {
 }
 
 export interface HeatPoints {
-  /** Every check-in's start. */
+  /** Every check-in's start, and every start picked on the map. */
   start: AffectPoint[]
-  /** Every check-in's goal. */
+  /** Every check-in's goal, and every goal picked on the map. */
   goal: AffectPoint[]
   /** Every re-check: where the person landed after a trip. */
   after: AffectPoint[]
@@ -254,7 +308,11 @@ export function heatPoints(entries: HistoryEntry[]): HeatPoints {
     const r = resultOf(e)
     out.start.push(r.start)
     out.goal.push(r.destination.point)
-    for (const t of e.trips) if (t.after) out.after.push(t.after)
+    for (const t of e.trips) {
+      if (t.start) out.start.push(t.start)
+      if (t.goal) out.goal.push(t.goal)
+      if (t.after) out.after.push(t.after)
+    }
   }
   return out
 }

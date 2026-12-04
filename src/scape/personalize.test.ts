@@ -7,7 +7,6 @@ import {
   buildScapes,
   DESTINATION_BREATH_BPM,
   LANDSCAPE_PRESETS,
-  LOOP_VOICES,
   NOISE_RAIN_FLOOR,
   pacerStartFromAnswers,
   personalize,
@@ -18,6 +17,8 @@ import {
   weatherFeeds,
 } from './personalize'
 import { PAD_SPECS, RAIN_SPECS, scapeFromPoint, type Scape } from './scape'
+import { valueAt } from '../wiring/apply'
+import { WIRING } from '../wiring/tuners'
 
 const base: CheckInAnswers = {
   weather: 'drizzle',
@@ -32,6 +33,8 @@ const base: CheckInAnswers = {
 }
 const at = new Date('2026-12-03T09:00:00.000Z')
 const score = (a: Partial<CheckInAnswers> = {}) => scoreCheckIn({ ...base, ...a }, at)
+/** The rules in personalize.ts on their own, without the tuner table. */
+const bare = (r: ReturnType<typeof score>, p: Profile | null, live: Parameters<typeof buildScapes>[2] = null) => buildScapes(r, p, live, {})
 
 function inSpec(s: Scape) {
   for (const spec of PAD_SPECS) {
@@ -48,8 +51,8 @@ function inSpec(s: Scape) {
 describe('scape A from the inner weather', () => {
   it('uses the weather table instead of mock feeds', () => {
     expect(weatherFeeds({ weather: 'storm' }, 0.5)).toEqual({ tension: 0.5, rain: 0.9, wind: 0.9, daylight: 0.3 })
-    const storm = buildScapes(score({ weather: 'storm' }), null).a
-    const clear = buildScapes(score({ weather: 'clear' }), null).a
+    const storm = bare(score({ weather: 'storm' }), null).a
+    const clear = bare(score({ weather: 'clear' }), null).a
     expect(storm.rain.level).toBeGreaterThan(clear.rain.level)
     expect(storm.pad.spread).toBeGreaterThan(clear.pad.spread)
   })
@@ -57,16 +60,17 @@ describe('scape A from the inner weather', () => {
   it('fog: 1 cent detune and a darker pad', () => {
     const r = score({ weather: 'fog' })
     const plain = scapeFromPoint(r.start, weatherFeeds(r.answers, r.factors.ta))
-    const a = buildScapes(r, null).a
+    const a = bare(r, null).a
     expect(a.pad.detuneCents).toBe(1)
     expect(a.pad.brightnessHz).toBeCloseTo(Math.max(300, plain.pad.brightnessHz * 0.7))
   })
 
-  it('open loops set the voices of A only', () => {
-    for (const loops of [0, 1, 3, 7, 15] as const) {
-      const { a, b } = buildScapes(score({ openLoops: loops }), null)
-      expect(a.pad.voices).toBe(LOOP_VOICES[loops])
-      expect(b.pad.voices).toBe(buildScapes(score(), null).b.pad.voices)
+  it('open loops set the voices of A as the tuner table says, every step 0 … 15', () => {
+    const move = WIRING.openLoops?.find((m) => m.knob === 'A.pad.voices')
+    if (!move?.set) return
+    for (let loops = 0; loops <= 15; loops++) {
+      const { a } = buildScapes(score({ openLoops: loops }), null)
+      expect(a.pad.voices).toBe(Math.round(Math.min(12, Math.max(1, valueAt(move.set, loops) as number))))
     }
   })
 
@@ -81,7 +85,7 @@ describe('scape A from the inner weather', () => {
   })
 
   it('breath count sets A note length to one breath, B to the target breath', () => {
-    const { a, b } = buildScapes(score({ breaths30s: 8, destination: 'sleep' }), null)
+    const { a, b } = bare(score({ breaths30s: 8, destination: 'sleep' }), null)
     expect(a.pad.noteSeconds).toBeCloseTo(60 / 16)
     expect(b.pad.noteSeconds).toBeCloseTo(60 / DESTINATION_BREATH_BPM.sleep)
   })
@@ -90,7 +94,7 @@ describe('scape A from the inner weather', () => {
 describe('scape B from the landscape', () => {
   it('applies each preset and stays in spec', () => {
     for (const landscape of LANDSCAPES) {
-      const { b } = buildScapes(score({ landscape }), null)
+      const { b } = bare(score({ landscape }), null)
       const preset = LANDSCAPE_PRESETS[landscape]
       expect(b.pad.scale).toBe(preset.pad.scale)
       if (preset.rain.level !== undefined) expect(b.rain.level).toBeCloseTo(preset.rain.level)
@@ -100,7 +104,7 @@ describe('scape B from the landscape', () => {
   })
 
   it('night sky: drone, no rain, brightness at most 1200 Hz', () => {
-    const { b } = buildScapes(score({ landscape: 'nightsky', destination: 'energy' }), null)
+    const { b } = bare(score({ landscape: 'nightsky', destination: 'energy' }), null)
     expect(b.pad.pattern).toBe('drone')
     expect(b.rain.level).toBe(0)
     expect(b.pad.brightnessHz).toBeLessThanOrEqual(1200)
@@ -108,7 +112,7 @@ describe('scape B from the landscape', () => {
 
   it('live weather replaces the preset rain but keeps the landscape pad', () => {
     const live = { tension: 0, rain: 1, wind: 1, daylight: 1 }
-    const { b, feedsB } = buildScapes(score({ landscape: 'desert' }), null, live)
+    const { b, feedsB } = bare(score({ landscape: 'desert' }), null, live)
     expect(b.pad.scale).toBe('hexatonic')
     expect(b.rain.level).toBeGreaterThan(0)
     expect(feedsB.tension).toBe(-1) // Calm releases tension
@@ -118,7 +122,7 @@ describe('scape B from the landscape', () => {
 describe('noise and the sleep sound', () => {
   it('noise raises the minimum rain level of both scapes, never above spec', () => {
     for (const noise of ['silent', 'murmur', 'street', 'loud'] as const) {
-      const { a, b } = buildScapes(score({ noise, weather: 'clear', landscape: 'mountain' }), null)
+      const { a, b } = bare(score({ noise, weather: 'clear', landscape: 'mountain' }), null)
       expect(a.rain.level).toBeGreaterThanOrEqual(NOISE_RAIN_FLOOR[noise])
       expect(b.rain.level).toBeCloseTo(NOISE_RAIN_FLOOR[noise])
     }
@@ -127,12 +131,12 @@ describe('noise and the sleep sound', () => {
   it('applies the sleep sound to the whole trip', () => {
     const p = (fallAsleepTo: Profile['fallAsleepTo']): Profile => ({ fallAsleepTo })
     const r = score({ landscape: 'citydawn' })
-    expect(buildScapes(r, p('silence')).b.pad.level).toBe(0.35)
-    expect(buildScapes(r, p('melody')).a.pad.pattern).toBe('walk')
-    expect(buildScapes(r, p('melody')).b.pad.level).toBe(0.75)
-    expect(buildScapes(r, p('fan')).b.rain).toMatchObject({ flow: 0, q: 0.6 })
-    expect(buildScapes(r, p('sea')).a.rain).toMatchObject({ bandHz: 450, flow: 0.8 })
-    expect(buildScapes(r, p('rain')).b.rain.level).toBeCloseTo(0.2 * 1.3)
+    expect(bare(r, p('silence')).b.pad.level).toBe(0.35)
+    expect(bare(r, p('melody')).a.pad.pattern).toBe('walk')
+    expect(bare(r, p('melody')).b.pad.level).toBe(0.75)
+    expect(bare(r, p('fan')).b.rain).toMatchObject({ flow: 0, q: 0.6 })
+    expect(bare(r, p('sea')).a.rain).toMatchObject({ bandHz: 450, flow: 0.8 })
+    expect(bare(r, p('rain')).b.rain.level).toBeCloseTo(0.2 * 1.3)
   })
 })
 
@@ -147,20 +151,24 @@ describe('trip, pacer and visuals', () => {
     expect(plan.gentle).toBe(true)
   })
 
-  it('frequent practitioners: 30 % arrive and one planet a second', () => {
-    const p: Profile = { practicesPerYear: 52 }
+  it('profile tuners reach the trip and the look through the tuner table, within safe ranges', () => {
     const r = score()
-    const plan = createTripPlan({ start: r.start, destination: r.destination.point, minutes: 10, control: 0, ...tripOptions(r, p) })
-    expect(plan.arriveSeconds).toBeCloseTo(180)
-    expect(plan.meetSeconds + plan.glideSeconds + plan.arriveSeconds).toBeCloseTo(600)
-    expect(visualOptions(r, p).maxEventsPerSecond).toBe(1)
-    expect(visualOptions(r, { practicesPerYear: 12 }).maxEventsPerSecond).toBe(3)
+    for (const practicesPerYear of [0, 12, 52, 365]) {
+      const p: Profile = { practicesPerYear, screenHours: practicesPerYear % 11 }
+      const plan = createTripPlan({ start: r.start, destination: r.destination.point, minutes: 10, control: 0, ...tripOptions(r, p) })
+      expect(plan.meetSeconds + plan.glideSeconds + plan.arriveSeconds).toBeCloseTo(600)
+      const look = visualOptions(r, p)
+      expect(look.maxEventsPerSecond).toBeLessThanOrEqual(3)
+      expect(look.glowCap).toBeGreaterThanOrEqual(0.1)
+      expect(look.glowCap).toBeLessThanOrEqual(1)
+    }
+    // Without a profile, nothing from the profile tuners applies.
+    expect(visualOptions(r, null)).toMatchObject({ glowCap: 1, maxEventsPerSecond: 3 })
+    expect(tripOptions(r, null).arriveFraction).toBeCloseTo(0.2)
   })
 
-  it('screen hours ≥ 6 cap the glow; plants seed the visuals', () => {
+  it('plants seed the visuals', () => {
     const r = score()
-    expect(visualOptions(r, { screenHours: 6 }).glowCap).toBe(0.5)
-    expect(visualOptions(r, { screenHours: 4 }).glowCap).toBe(1)
     expect(visualOptions(r, { plants: 7 }).seed).toBe(visualOptions(score({ weather: 'storm' }), { plants: 7 }).seed)
     expect(visualOptions(r, { plants: 7 }).seed).not.toBe(visualOptions(r, { plants: 8 }).seed)
     expect(visualOptions(score({ landscape: 'nightsky' }), null).stars).toBe(true)
@@ -198,14 +206,14 @@ describe('profile storage', () => {
     expect(loadProfile(store)).toBeNull()
     saveProfile({ practicesPerYear: 365, fallAsleepTo: 'sea', screenHours: 8, plants: 12 }, store)
     expect(loadProfile(store)).toEqual({ practicesPerYear: 365, fallAsleepTo: 'sea', screenHours: 8, plants: 12 })
-    store.setItem(PROFILE_KEY, JSON.stringify({ version: 1, profile: { practicesPerYear: 3, fallAsleepTo: 'tv', plants: -1 } }))
+    store.setItem(PROFILE_KEY, JSON.stringify({ version: 1, profile: { practicesPerYear: 366, fallAsleepTo: 'tv', plants: -1 } }))
     expect(loadProfile(store)).toEqual({})
   })
 })
 
 describe('tapped breath', () => {
   it('sets A\'s note to one breath and B\'s to the destination\'s', () => {
-    const { a, b } = buildScapes(score({ breathTapBpm: 10, destination: 'calm' }), null)
+    const { a, b } = bare(score({ breathTapBpm: 10, destination: 'calm' }), null)
     expect(a.pad.noteSeconds).toBeCloseTo(6)
     expect(b.pad.noteSeconds).toBeCloseTo(60 / DESTINATION_BREATH_BPM.calm)
   })

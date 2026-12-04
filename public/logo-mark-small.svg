@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="95 95 322 322" role="img" aria-label="Plantavibras">
+  <!-- Plantavibras (~) mark for 32 px and below (favicon, notifications).
+       Same geometry as logo-mark.svg without the outer ring, heavier stroke so it survives small sizes. -->
+  <defs>
+    <radialGradient id="pv-lime-s" gradientUnits="userSpaceOnUse" cx="256" cy="256" r="160">
+      <stop offset="0" stop-color="#D8FF6A"/>
+      <stop offset="0.55" stop-color="#B8FE1E"/>
+      <stop offset="1" stop-color="#9EE512"/>
+    </radialGradient>
+  </defs>
+  <g fill="none" stroke="url(#pv-lime-s)" stroke-width="42" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M162.33 151.96 A140 140 0 0 0 162.33 360.04"/>
+    <path d="M178 282 C198 226 228 224 256 256 C284 288 314 286 334 230"/>
+    <path d="M349.67 151.96 A140 140 0 0 1 349.67 360.04"/>
+  </g>
+</svg>

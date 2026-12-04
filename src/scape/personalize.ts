@@ -18,8 +18,12 @@ import {
   type Noise,
   WEATHER_TABLE,
 } from '../checkin/scoring'
-import { heavyScreen, isPractitioner, type Profile, type SleepSound } from '../checkin/profile'
+import type { Profile, SleepSound } from '../checkin/profile'
+import { wireLook, wireScapes, wireTrip, type Wiring } from '../wiring/apply'
+import { WIRING } from '../wiring/tuners'
 import { PACER_MAX_START_BPM } from '../breath/pacer'
+import type { GardenForm } from '../trip/garden'
+import { ARRIVE_FRACTION } from '../trip/tripPlan'
 import { seedFrom } from './random'
 import type { Pattern } from './patterns'
 import type { ScaleName } from './scales'
@@ -43,9 +47,6 @@ export function weatherFeeds(answers: Pick<CheckInAnswers, 'weather'>, tension: 
   return { tension: clamp(tension, -1, 1), rain: w.rain, wind: w.wind, daylight: w.daylight }
 }
 
-/** Pad voices in A for each open-loops answer (B's count comes from the destination). */
-export const LOOP_VOICES: Record<number, number> = { 0: 2, 1: 3, 3: 5, 7: 8, 15: 12 }
-
 /** Minimum rain level, to mask the room. Never gain: only the rain's own level. */
 export const NOISE_RAIN_FLOOR: Record<Noise, number> = { silent: 0, murmur: 0.08, street: 0.15, loud: 0.25 }
 
@@ -62,6 +63,14 @@ export interface LandscapePreset {
   palette: [string, string]
   /** Still points of light instead of falling rain. */
   stars?: boolean
+  /**
+   * The Garden view's plant here (src/trip/garden.ts explains each field).
+   * depth: levels of branching · children: branches per branch · angle: between
+   * sister branches (radians) · lengthDecay: each level shorter by · trunk: share
+   * of screen height · thickness: trunk px · curve: bend (− bends up) ·
+   * swayScale: × the wind · leaf: round, long, needle or none · climb: up a line.
+   */
+  garden: GardenForm
 }
 
 export const LANDSCAPE_PRESETS: Record<Landscape, LandscapePreset> = {
@@ -70,24 +79,32 @@ export const LANDSCAPE_PRESETS: Record<Landscape, LandscapePreset> = {
     rain: { level: 0.35, bandHz: 1800, q: 3, flow: 0.3 },
     pad: { scale: 'pentatonicmajor', rootMidi: 48 },
     palette: ['--lime', '--olive'],
+    // A bushy broadleaf tree.
+    garden: { depth: 5, children: 3, angle: 0.55, lengthDecay: 0.72, trunk: 0.28, thickness: 7, curve: 0.08, swayScale: 1, leaf: 'round', climb: false },
   },
   sea: {
     feeds: { rain: 0.45, wind: 0.8, daylight: 0.7 },
     rain: { level: 0.45, bandHz: 450, q: 1.2, flow: 0.8 },
     pad: { scale: 'major6', spread: 0.95 },
     palette: ['--teal', '--lavender'],
+    // Kelp: long fronds that wave a lot.
+    garden: { depth: 3, children: 3, angle: 0.3, lengthDecay: 0.85, trunk: 0.36, thickness: 4, curve: 0.25, swayScale: 2, leaf: 'long', climb: false },
   },
   mountain: {
     feeds: { rain: 0, wind: 0.7, daylight: 0.8 },
     rain: { level: 0 },
     pad: { scale: 'fourths', octaves: 3, rootMidi: 43 },
     palette: ['--graphite', '--ink'],
+    // A pine: a straight trunk, wide short branches, needles.
+    garden: { depth: 4, children: 3, angle: 1.1, lengthDecay: 0.55, trunk: 0.4, thickness: 6, curve: 0, swayScale: 0.6, leaf: 'needle', climb: false },
   },
   desert: {
     feeds: { rain: 0, wind: 0.4, daylight: 1 },
     rain: { level: 0 },
     pad: { scale: 'hexatonic' },
     palette: ['--gold', '--crimson'],
+    // A cactus: thick arms that bend upward, no leaves (flowers at the tips).
+    garden: { depth: 2, children: 3, angle: 1.3, lengthDecay: 0.6, trunk: 0.3, thickness: 14, curve: -0.5, swayScale: 0.3, leaf: 'none', climb: false },
   },
   nightsky: {
     feeds: { rain: 0, wind: 0.05, daylight: 0 },
@@ -96,12 +113,16 @@ export const LANDSCAPE_PRESETS: Record<Landscape, LandscapePreset> = {
     maxBrightnessHz: 1200,
     palette: ['--ground', '--ink'],
     stars: true,
+    // A thin glowing vine under the stars.
+    garden: { depth: 4, children: 2, angle: 0.6, lengthDecay: 0.75, trunk: 0.32, thickness: 2, curve: 0.15, swayScale: 0.8, leaf: 'round', climb: false },
   },
   citydawn: {
     feeds: { rain: 0.2, wind: 0.3, daylight: 0.5 },
     rain: { level: 0.2, bandHz: 1000, q: 2, flow: 0.4 },
     pad: { scale: 'sus2' },
     palette: ['--graphite', '--lime'],
+    // A climber up a line between buildings.
+    garden: { depth: 3, children: 3, angle: 0.9, lengthDecay: 0.45, trunk: 0.6, thickness: 3, curve: 0.05, swayScale: 0.7, leaf: 'round', climb: true },
   },
 }
 
@@ -171,8 +192,6 @@ export function personalize(scape: Scape, ctx: PersonalContext, side: 'A' | 'B')
     const knots = Math.min(4, answers.tight.length)
     pad.attack *= 1 - 0.12 * knots
     rain.bandHz *= 1 + 0.15 * knots
-    // Open loops: the clutter you bring in.
-    pad.voices = LOOP_VOICES[answers.openLoops] ?? pad.voices
     // A breath: each pad note lasts one of the person's own breaths.
     const rate = breathRate(answers)
     if (rate) pad.noteSeconds = noteSecondsForBpm(rate)
@@ -202,7 +221,7 @@ export function destinationFeeds(result: CheckInResult, live: Feeds | null): Fee
 
 /**
  * Both scapes for a check-in. A comes from the inner weather; B from the
- * landscape preset. When `liveB` is given (the person shared their place),
+ * landscape preset; then the tuner table (src/wiring/tuners.ts) moves its knobs. When `liveB` is given (the person shared their place),
  * its real weather replaces the preset's feeds and rain, until each landscape
  * links to a real Place.
  */
@@ -210,6 +229,8 @@ export function buildScapes(
   result: CheckInResult,
   profile: Profile | null,
   liveB: Feeds | null = null,
+  /** The tuner table; tests pass {} to check the rules above on their own. */
+  wiring: Wiring = WIRING,
 ): { a: Scape; b: Scape; feedsA: Feeds; feedsB: Feeds } {
   const feedsA = weatherFeeds(result.answers, result.factors.ta)
   const feedsB = destinationFeeds(result, liveB)
@@ -219,13 +240,12 @@ export function buildScapes(
     { answers: result.answers, profile, liveWeather: liveB !== null },
     'B',
   )
-  return { a, b, feedsA, feedsB }
+  return { ...wireScapes({ a, b }, result.answers, profile, wiring), feedsA, feedsB }
 }
 
 /* ── Trip plan, pacer and visuals ───────────────────────────────────────── */
 
 export const CAFFEINE_EXTRA_MEET = 0.1
-export const PRACTITIONER_ARRIVE = 0.3
 
 export interface TripOptions {
   extraMeet: number
@@ -233,14 +253,14 @@ export interface TripOptions {
   gentle: boolean
 }
 
-/** Three or more cups before Sleep or Calm: a longer meet and the gentle curve. */
+/**
+ * Three or more cups before Sleep or Calm: a longer meet and the gentle curve.
+ * Then the tuner table's trip.* knobs.
+ */
 export function tripOptions(result: CheckInResult, profile: Profile | null): TripOptions {
   const wired = (result.answers.caffeine ?? 0) >= 3 && (result.destination.id === 'sleep' || result.destination.id === 'calm')
-  return {
-    extraMeet: wired ? CAFFEINE_EXTRA_MEET : 0,
-    arriveFraction: isPractitioner(profile) ? PRACTITIONER_ARRIVE : undefined,
-    gentle: wired,
-  }
+  const base = { extraMeet: wired ? CAFFEINE_EXTRA_MEET : 0, arriveFraction: ARRIVE_FRACTION }
+  return { ...wireTrip(base, result.answers, profile, WIRING), gentle: wired }
 }
 
 /**
@@ -263,16 +283,19 @@ export interface VisualOptions {
   /** Colour tokens for B's planets. */
   palette: [string, string]
   stars: boolean
+  /** The Garden view's plant for the destination's landscape. */
+  garden: GardenForm
 }
 
+/** The landscape's palette and stars, then the tuner table's look.* knobs. */
 export function visualOptions(result: CheckInResult, profile: Profile | null): VisualOptions {
   const preset = LANDSCAPE_PRESETS[result.answers.landscape]
+  const base = { glowCap: 1, maxEventsPerSecond: 3, stars: Boolean(preset.stars) }
   return {
     seed: profile?.plants !== undefined ? seedFrom(`plants:${profile.plants}`) : seedFrom(result.completedAt),
-    glowCap: heavyScreen(profile) ? 0.5 : 1,
-    maxEventsPerSecond: isPractitioner(profile) ? 1 : 3,
     palette: preset.palette,
-    stars: Boolean(preset.stars),
+    garden: preset.garden,
+    ...wireLook(base, result.answers, profile, WIRING),
   }
 }
 

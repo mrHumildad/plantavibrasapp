@@ -52,7 +52,7 @@ export function HomeScreen({ splash, onSplashDone, gate, onTune, onVibrate, onHi
       ) : (
         <main className="home-center">
           <div className="pv-lockup home-lockup">
-            <img className="pv-logo home-mark" src="/logo.png" alt="" width={764} height={346} />
+            <img className="pv-logo home-mark" src="/logo-mark.svg" alt="" width={456} height={348} />
             <h1 className="pv-wordmark home-wordmark">Plantavibras</h1>
           </div>
           <nav className="home-menu" aria-label={t.home.menu} aria-hidden={!settled}>

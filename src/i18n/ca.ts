@@ -37,6 +37,7 @@ export const ca: Strings = {
 
   dest: { calm: 'Calma', focus: 'Focus', energy: 'Energia', sleep: 'Son', connect: 'Connexió' },
   destPlace: { calm: 'Platja', focus: 'Taller', energy: 'Cim', sleep: 'Cova', connect: 'Plaça' },
+  need: { calm: "Reduir l'estrès", energy: 'Augmentar la meva energia vital', connect: 'Socialitzar més' },
   weather: {
     clear: 'Serè',
     breezy: 'Brisa',
@@ -74,6 +75,12 @@ export const ca: Strings = {
     body: 'Comptes del cos (opcional)',
     profile: 'Unes quantes coses sobre tu',
     setting: 'Com escoltes i quant soroll hi ha?',
+    screenHours: 'Quantes hores al dia passes mirant una pantalla?',
+    practices: "Quantes activitats de caràcter espiritual o religiós fas en un any?",
+    dreams: 'Quants somnis ets capaç de recordar en una setmana?',
+    covidDoses: 'Estàs vacunat de la covid? Quantes vegades?',
+    orgasmsWeek: 'Quants orgasmes setmanals sols tenir?',
+    need: 'Quina és la teva necessitat prioritària?',
   },
 
   tune: {
@@ -130,6 +137,15 @@ export const ca: Strings = {
     soundLab: 'Laboratori de so',
     eyesClosed: 'Molta pantalla avui: prova aquest viatge amb els ulls tancats.',
     again: 'Torna a afinar',
+    binaural: 'Polsos binaurals',
+    binauralOn: 'Sí',
+    binauralOff: 'No',
+    binauralOnHint: "Amb auriculars. Abans de començar es fa una prova ràpida.",
+    binauralOffHint: "Amb altaveu sents un pols monoaural més suau.",
+    pickGoal: 'On vols anar?',
+    goalTouch: 'Toca el mapa on vols arribar. Arrossega per ajustar.',
+    pickWhich: 'Quin punt col·locar',
+    to: (dest) => `Cap a: ${dest}`,
   },
 
   place: {
@@ -185,6 +201,7 @@ export const ca: Strings = {
     level: 'Volum',
     planets: 'Planetes',
     tunnel: 'Túnel',
+    garden: 'Jardí',
     visualsAria: (now, next) => `Visuals: ${now}. Canvia a ${next}`,
     showControls: 'Mostra els controls',
     hideControls: 'Amaga els controls',

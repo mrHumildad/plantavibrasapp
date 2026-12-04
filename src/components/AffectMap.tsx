@@ -22,6 +22,10 @@ interface AffectMapProps {
   onPick?: (p: AffectPoint) => void
   /** The point being placed (pick mode). */
   picked?: AffectPoint | null
+  /** A touch or key press that placed a point has ended (the drag is over). */
+  onPickEnd?: () => void
+  /** Where arrow keys move from when nothing is `picked` (start and goal placed in place). */
+  pickFrom?: AffectPoint
   /** Density fields drawn under the axes (History): where people started, aimed and landed. */
   heat?: HeatLayer[]
   className?: string
@@ -116,6 +120,8 @@ export function AffectMap({
   reached,
   onPick,
   picked,
+  onPickEnd,
+  pickFrom,
   heat,
   className,
 }: AffectMapProps) {
@@ -149,7 +155,7 @@ export function AffectMap({
   function onKey(e: KeyboardEvent<SVGSVGElement>) {
     if (!onPick) return
     const step = e.shiftKey ? 0.25 : 0.05
-    const p = picked ?? { valence: 0, arousal: 0 }
+    const p = picked ?? pickFrom ?? { valence: 0, arousal: 0 }
     const d: Record<string, [number, number]> = {
       ArrowLeft: [-step, 0],
       ArrowRight: [step, 0],
@@ -181,6 +187,7 @@ export function AffectMap({
       aria-valuetext={picking && picked ? at(picked) : undefined}
       tabIndex={picking ? 0 : undefined}
       onKeyDown={picking ? onKey : undefined}
+      onKeyUp={picking ? () => onPickEnd?.() : undefined}
       onPointerDown={
         picking
           ? (e) => {
@@ -191,7 +198,14 @@ export function AffectMap({
           : undefined
       }
       onPointerMove={picking ? (e) => dragging.current && pickAt(e) : undefined}
-      onPointerUp={picking ? () => (dragging.current = false) : undefined}
+      onPointerUp={
+        picking
+          ? () => {
+              dragging.current = false
+              onPickEnd?.()
+            }
+          : undefined
+      }
       onPointerCancel={picking ? () => (dragging.current = false) : undefined}
     >
       <defs>
@@ -367,7 +381,7 @@ export function AffectMap({
       )}
 
       {/* Picking: a crosshair dropped onto both axes. */}
-      {picking && !pick && (
+      {picking && !pick && !a && !b && (
         <g className="am-hint" transform={`translate(${C} ${C})`}>
           <circle r="14" className="am-hint-ring" />
           <circle r="14" className="am-hint-ring am-hint-ring--2" />
