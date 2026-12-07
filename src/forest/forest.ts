@@ -38,6 +38,8 @@ export interface ForestPlant {
   to: Quadrant
   /** The landscape's colour tokens (leaves, petals). */
   palette: [string, string]
+  /** A night-sky landscape: the forest shows stars and fireflies, no rain. */
+  stars: boolean
   destination: DestinationId
   /** Where the person landed, if they answered the re-check. */
   after?: AffectPoint
@@ -70,6 +72,7 @@ function plantOf(entry: HistoryEntry, trip: TripRecord, index: number, profile: 
     from: quadrantOf(start),
     to: quadrantOf(goal),
     palette: options.palette,
+    stars: options.stars,
     destination: result.destination.id,
     rebuilt: !stored,
   }

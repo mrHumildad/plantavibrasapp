@@ -11,8 +11,15 @@
  * - Draw calls: one each for all bark, all leaves, all petals and all flower
  *   centres of the whole forest (instancing), one for the ground, one for the
  *   pollen. Geometry is built once; nothing is rebuilt per frame.
- * - Wind: a slow sway done on the GPU (a few lines added to the materials'
- *   vertex shader), stronger toward the tops; no per-frame CPU work.
+ * - Wind, as in the trip: a slow sway plus a small tremble of leaves, petals
+ *   and twig tips (≤ 3 a second), done on the GPU (a few lines added to the
+ *   materials' vertex shader), stronger toward the tops; no per-frame CPU work.
+ * - Light, as in the trip: a sun circling slowly, a sky light that drifts
+ *   between the forest's start and destination colours, and a rim light
+ *   behind the plants (opposite the camera).
+ * - Particles, as in the trip: rain streaks falling through the forest and
+ *   pollen drifting up; on a night sky (the newest plant's landscape) no rain
+ *   but still stars and fireflies that glow slowly.
  * - Camera: circles the forest slowly; drag to turn, pinch or wheel to come
  *   closer. A tap on a plant reports which one (onPick).
  * - Battery: at most 30 frames a second, nothing drawn while the page is
@@ -57,6 +64,8 @@ export interface ForestScenePlant {
   to: string
   to2: string
   ink: string
+  /** A night-sky landscape (stars, fireflies, no rain). */
+  stars: boolean
 }
 
 export interface ForestSceneOptions {
@@ -77,6 +86,19 @@ export interface ForestScene {
 const FOREST = {
   /** Each plant drawn this much larger than in the trip (a trip plant is ~0.5 tall). */
   plantScale: 1.8,
+  /** The trip's middling wind, light and particle values (gardenScene START), without a live sound. */
+  flutter: 0.08,
+  flutterHz: 1.4,
+  light: 1,
+  lightTurn: 0.02,
+  /** One full sky-colour drift every ~5 minutes. */
+  skyDriftHz: 0.0035,
+  /** Rain drops per square unit of forest (the trip: 120 in its small air), capped. */
+  rainDensity: 20,
+  rainMax: 1500,
+  rainSpeed: 1.4,
+  rainSlant: 0.15,
+  stars: 700,
   /** Bark a little thicker, to read from a distance. */
   barkScale: 1.4,
   /** Sway per (height in scene units)², and its speed. */
@@ -104,12 +126,18 @@ function visible(c: THREE.Color, ink: THREE.Color) {
 }
 
 /** Adds the forest wind to a material: sway grows with height², phase drifts across the ground. */
-function addWind(mat: THREE.Material, uniforms: { uTime: { value: number }; uSway: { value: number } }) {
+interface Wind {
+  uTime: { value: number }
+  uSway: { value: number }
+  uFlutterT: { value: number }
+  uFlutter: { value: number }
+}
+
+function addWind(mat: THREE.Material, uniforms: Wind) {
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = uniforms.uTime
-    shader.uniforms.uSway = uniforms.uSway
+    Object.assign(shader.uniforms, uniforms)
     shader.vertexShader =
-      'uniform float uTime;\nuniform float uSway;\n' +
+      'uniform float uTime;\nuniform float uSway;\nuniform float uFlutterT;\nuniform float uFlutter;\n' +
       shader.vertexShader.replace(
         '#include <project_vertex>',
         `vec4 mvPosition = vec4( transformed, 1.0 );
@@ -120,6 +148,9 @@ float windH = max( mvPosition.y, 0.0 );
 float windP = uTime + dot( mvPosition.xz, vec2( 0.9, 0.6 ) );
 mvPosition.x += uSway * windH * windH * sin( windP );
 mvPosition.z += 0.4 * uSway * windH * windH * sin( windP * 1.3 + 1.7 );
+float tremble = uFlutter * 0.012 * windH * sin( uFlutterT + dot( mvPosition.xyz, vec3( 23.0, 17.0, 19.0 ) ) );
+mvPosition.x += tremble;
+mvPosition.y += 0.5 * tremble;
 mvPosition = modelViewMatrix * mvPosition;
 gl_Position = projectionMatrix * mvPosition;`,
       )
@@ -283,12 +314,34 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
   const camera = new THREE.PerspectiveCamera(40, 1, 0.02, 80)
 
   const ink = new THREE.Color(plants[0]?.ink ?? '#f0f4ed')
+  const night = Boolean(plants[plants.length - 1]?.stars)
+  // The forest's two sky colours: the mean of its start colours and of its destination colours.
+  const skyFrom = new THREE.Color(0, 0, 0)
+  const skyTo = new THREE.Color(0, 0, 0)
+  for (const p of plants) {
+    skyFrom.add(visible(new THREE.Color(p.from), ink))
+    skyTo.add(visible(new THREE.Color(p.to), ink))
+  }
+  if (plants.length > 0) {
+    skyFrom.multiplyScalar(1 / plants.length)
+    skyTo.multiplyScalar(1 / plants.length)
+  } else {
+    skyFrom.set(0x50808e)
+    skyTo.set(0xb8fe1e)
+  }
+  const tint = new THREE.Color()
+  // Lights: sky + circling sun + rim behind the plants.
   const hemi = new THREE.HemisphereLight(0xf0f4ed, 0x183516, 1.7)
   const sun = new THREE.DirectionalLight(0xf0f4ed, 1.3)
-  sun.position.set(2, 4, 1.5)
-  scene.add(hemi, sun)
+  const rim = new THREE.DirectionalLight(skyTo.clone().lerp(ink, 0.3), 0.9)
+  scene.add(hemi, sun, rim)
 
-  const wind = { uTime: { value: 0 }, uSway: { value: FOREST.sway * motion } }
+  const wind: Wind = {
+    uTime: { value: 0 },
+    uSway: { value: FOREST.sway * motion },
+    uFlutterT: { value: 0 },
+    uFlutter: { value: FOREST.flutter * motion },
+  }
   const barkTex = barkTexture(rng)
   const leafTex = leafTexture()
   const petalTex = petalTexture()
@@ -330,9 +383,50 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
   ground.rotation.x = -Math.PI / 2
   scene.add(ground)
 
-  // Pollen drifting up through the forest.
-  const motes = lowPower ? Math.round(FOREST.pollen / 2) : FOREST.pollen
+  const particleScale = lowPower ? 0.5 : 1
   const height = built.tallest * 1.6 + 0.4
+  const airRadius = radius + 0.5
+
+  // Night sky: still stars around and above.
+  if (night) {
+    const pts = new Float32Array(FOREST.stars * 3)
+    for (let i = 0; i < FOREST.stars; i++) {
+      const th = rng() * Math.PI * 2
+      const ph = Math.acos(rng() * 0.9)
+      const r = radius * 2.6 + 6 + rng() * 4
+      pts[i * 3] = r * Math.sin(ph) * Math.cos(th)
+      pts[i * 3 + 1] = r * Math.cos(ph)
+      pts[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th)
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(pts, 3))
+    scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.05, color: ink, fog: false, transparent: true, opacity: 0.45 })))
+  }
+
+  // Rain: one line buffer, two points per drop, through the whole forest (none on a night sky).
+  const drops = night ? 0 : Math.min(FOREST.rainMax, Math.round(Math.PI * airRadius * airRadius * FOREST.rainDensity * particleScale))
+  const rainPos = new Float32Array(Math.max(1, drops) * 6)
+  const rainX = new Float32Array(drops)
+  const rainY = new Float32Array(drops)
+  const rainZ = new Float32Array(drops)
+  const rainV = new Float32Array(drops)
+  for (let i = 0; i < drops; i++) {
+    const a = rng() * Math.PI * 2
+    const r = Math.sqrt(rng()) * airRadius
+    rainX[i] = Math.cos(a) * r
+    rainZ[i] = Math.sin(a) * r
+    rainY[i] = rng() * height
+    rainV[i] = 0.75 + 0.5 * rng()
+  }
+  const rainGeo = new THREE.BufferGeometry()
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3).setUsage(THREE.DynamicDrawUsage))
+  rainGeo.setDrawRange(0, drops * 2)
+  const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: ink, transparent: true, opacity: 0.28, depthWrite: false }))
+  rain.frustumCulled = false
+  scene.add(rain)
+
+  // Pollen drifting up through the forest; fireflies on a night sky.
+  const motes = Math.round(FOREST.pollen * particleScale)
   const pollenBase = new Float32Array(motes * 3)
   const pollenPhase = new Float32Array(motes)
   for (let i = 0; i < motes; i++) {
@@ -348,12 +442,13 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
   pollenGeo.setAttribute('position', new THREE.BufferAttribute(pollenPos, 3).setUsage(THREE.DynamicDrawUsage))
   const pollenMat = new THREE.PointsMaterial({
     map: moteTex,
-    size: 0.03,
+    size: night ? 0.05 : 0.03,
     transparent: true,
-    opacity: 0.5,
+    opacity: night ? 0.9 : 0.5,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    color: new THREE.Color(plants[plants.length - 1]?.to ?? '#b8fe1e').lerp(ink, 0.5),
+    // Pollen: pale destination colour; fireflies: the destination colour itself.
+    color: night ? skyTo.clone() : skyTo.clone().lerp(ink, 0.5),
   })
   const pollen = new THREE.Points(pollenGeo, pollenMat)
   pollen.frustumCulled = false
@@ -367,6 +462,7 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
   let lastTouch = -Infinity
   let time = 0
   let rise = 0
+  let sunAngle = rng() * Math.PI * 2
   let last = performance.now()
   let acc = 0
   let raf = 0
@@ -447,6 +543,8 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
   function draw(dt: number) {
     time += dt
     wind.uTime.value += dt * motion * FOREST.swayHz * Math.PI * 2
+    wind.uFlutterT.value += dt * motion * Math.min(3, FOREST.flutterHz) * Math.PI * 2
+    sunAngle += dt * motion * FOREST.lightTurn
     // Auto-orbit, resuming gently a few seconds after the last touch.
     const idle = Math.min(1, Math.max(0, (time - lastTouch - 4) / 3))
     orbit += dt * motion * FOREST.orbitHz * Math.PI * 2 * idle
@@ -459,6 +557,42 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
       pollenPos[o + 2] = pollenBase[o + 2] + 0.08 * Math.cos(time * 0.27 + ph * 1.3)
     }
     ;(pollenGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true
+    if (night) pollenMat.opacity = 0.55 + 0.35 * (0.5 + 0.5 * Math.sin(time * 0.6)) // slow glow, ~0.1 Hz
+
+    // Rain falling through the forest.
+    if (drops > 0) {
+      const fall = FOREST.rainSpeed * motion * dt
+      const slant = Math.tan(FOREST.rainSlant)
+      const len = 0.04 + 0.03 * FOREST.rainSpeed
+      for (let i = 0; i < drops; i++) {
+        rainY[i] -= fall * rainV[i]
+        rainX[i] += fall * rainV[i] * slant
+        if (rainY[i] < 0) {
+          rainY[i] += height
+          rainX[i] -= slant * height
+        }
+        if (rainX[i] > airRadius) rainX[i] -= airRadius * 2
+        const o = i * 6
+        rainPos[o] = rainX[i]
+        rainPos[o + 1] = rainY[i]
+        rainPos[o + 2] = rainZ[i]
+        rainPos[o + 3] = rainX[i] - slant * len
+        rainPos[o + 4] = rainY[i] + len
+        rainPos[o + 5] = rainZ[i]
+      }
+      ;(rainGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true
+    }
+
+    // Light: a circling sun; the sky drifts slowly between the forest's start and destination colours.
+    tint.copy(skyFrom).lerp(skyTo, 0.5 + 0.5 * Math.sin(time * FOREST.skyDriftHz * Math.PI * 2))
+    hemi.color.copy(ink).lerp(tint, 0.35)
+    hemi.intensity = 1.6 * FOREST.light
+    sun.color.copy(ink).lerp(tint, 0.2)
+    sun.intensity = 1.3 * FOREST.light
+    sun.position.set(Math.cos(sunAngle) * 6, 6 + Math.sin(sunAngle * 0.7), Math.sin(sunAngle) * 6)
+    rim.intensity = 0.9 * FOREST.light
+    rim.position.set(-Math.cos(orbit) * 6, built.tallest + 1.5, -Math.sin(orbit) * 6)
+
     const lookY = built.tallest * 0.45
     camera.position.set(Math.cos(orbit) * dist, lookY + dist * FOREST.camLift, Math.sin(orbit) * dist)
     camera.lookAt(0, lookY, 0)

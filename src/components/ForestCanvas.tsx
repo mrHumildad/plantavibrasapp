@@ -56,6 +56,7 @@ export function ForestCanvas({ plants, onPick, onUnavailable }: ForestCanvasProp
         to: token(p.palette[0], token(TOKEN[p.to], '#b8fe1e')),
         to2: token(p.palette[1], ink),
         ink,
+        stars: p.stars,
       }
     })
     let forest
