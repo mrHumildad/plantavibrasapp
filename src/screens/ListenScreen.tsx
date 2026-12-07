@@ -8,7 +8,7 @@ import { Aura } from '../components/Aura'
 import { PlayButton } from '../components/PlayButton'
 import { ToneReadout } from '../components/ToneReadout'
 import { TripCanvas } from '../components/TripCanvas'
-import { loadTripVisual, nextTripVisual, saveTripVisual, type TripVisual } from '../trip/visualChoice'
+import { loadTripVisual, nextTripVisual, plantOnly, saveTripVisual, type TripVisual } from '../trip/visualChoice'
 import { LANDSCAPE_PRESETS } from '../scape/personalize'
 import type { VisualOptions } from '../scape/personalize'
 import type { Scape } from '../scape/scape'
@@ -127,7 +127,8 @@ export function ListenScreen({
   const fadingOut = session.state === 'fading'
   const flowing = core.playing || fadingOut
   const immersive = flowing && controlsHidden && !ended
-  const [visual, setVisual] = useState<TripVisual>(loadTripVisual)
+  const [onlyPlant] = useState(plantOnly)
+  const [visual, setVisual] = useState<TripVisual>(() => loadTripVisual(onlyPlant))
   // WebGL unavailable (Tunnel or Garden): back to the planets. Not saved: the
   // person may still prefer the 3D view on another device.
   const tunnelUnavailable = useCallback(() => setVisual('planets'), [])
@@ -241,14 +242,17 @@ export function ListenScreen({
                 />
               </label>
               <span className="pv-num listen-db">{core.userGainDb} dB</span>
-              <button
-                type="button"
-                className="pv-quiet"
-                onClick={toggleVisual}
-                aria-label={t.trip.visualsAria(t.trip[visual], t.trip[nextTripVisual(visual)])}
-              >
-                {t.trip[visual]}
-              </button>
+              {/* The Android app shows only the plant: no visuals switch there. */}
+              {!onlyPlant && (
+                <button
+                  type="button"
+                  className="pv-quiet"
+                  onClick={toggleVisual}
+                  aria-label={t.trip.visualsAria(t.trip[visual], t.trip[nextTripVisual(visual)])}
+                >
+                  {t.trip[visual]}
+                </button>
+              )}
               <button type="button" className="pv-quiet" onClick={onHome}>
                 {t.common.home}
               </button>
