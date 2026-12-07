@@ -10,7 +10,7 @@ export const es: Strings = {
     menu: 'Menú principal',
     vibrate: 'Vibra',
     tune: 'Afina',
-    journey: 'Tu viaje',
+    lab: 'Laboratorio',
   },
 
   common: {
@@ -232,7 +232,7 @@ export const es: Strings = {
   },
 
   history: {
-    title: 'Tu viaje',
+    title: 'Laboratorio',
     empty: 'Aún nada. Cada afinación se guarda aquí, con cómo te sentías tras el viaje.',
     count: (c, t) =>
       `${c} ${c === 1 ? 'afinación' : 'afinaciones'} · ${t} ${t === 1 ? 'viaje' : 'viajes'}`,

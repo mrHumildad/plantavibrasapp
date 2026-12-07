@@ -4,7 +4,7 @@ import { efficiencyWord } from '../checkin/recheck'
 import { heatPoints, moodChanges, type HistoryEntry, type MoodChange } from '../history/history'
 import { useT, type Strings } from '../i18n/context'
 
-interface HistoryScreenProps {
+interface LabScreenProps {
   entries: HistoryEntry[]
   onClear: () => void
   onHome: () => void
@@ -24,10 +24,11 @@ function when(iso: string, locale: string) {
 }
 
 /**
- * The person's own history, newest first: a trend of how trips changed their
+ * The Lab (the nerd section): the person's own history, newest first, as a
+ * heatmap and a trend of how trips changed their
  * mood or energy. Stored on this device only; everything can be deleted.
  */
-export function HistoryScreen({ entries, onClear, onHome }: HistoryScreenProps) {
+export function LabScreen({ entries, onClear, onHome }: LabScreenProps) {
   const [confirmClear, setConfirmClear] = useState(false)
   const t = useT()
   const h = t.history
@@ -35,8 +36,8 @@ export function HistoryScreen({ entries, onClear, onHome }: HistoryScreenProps) 
   const trips = entries.reduce((n, e) => n + e.trips.length, 0)
 
   return (
-    <main className="screen history" aria-labelledby="history-title">
-      <h1 id="history-title" className="summary-title">
+    <main className="screen history" aria-labelledby="lab-title">
+      <h1 id="lab-title" className="summary-title">
         {h.title}
       </h1>
 

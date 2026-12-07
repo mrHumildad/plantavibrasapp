@@ -1228,7 +1228,7 @@
 }
 
 .home-btn--tune { --btn-c: 53 224 208; } /* --data-character */
-.home-btn--history { --btn-c: 210 214 239; } /* --lavender */
+.home-btn--lab { --btn-c: 210 214 239; } /* --lavender */
 
 .home-btn--alt:hover {
   border-color: rgb(var(--btn-c));

@@ -15,7 +15,7 @@ export const en = {
     menu: 'Main menu',
     vibrate: 'Vibrate',
     tune: 'Tune',
-    journey: 'Your journey',
+    lab: 'Lab',
   },
 
   common: {
@@ -244,7 +244,7 @@ export const en = {
   },
 
   history: {
-    title: 'Your journey',
+    title: 'Lab',
     empty: 'Nothing yet. Each tune you take is kept here, with how you felt after the trip.',
     count: (checkIns: number, trips: number) =>
       `${plural(checkIns, 'check-in', 'check-ins')} · ${plural(trips, 'trip', 'trips')}`,

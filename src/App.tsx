@@ -12,7 +12,7 @@ import { createPacerPlan, pacerRecommended } from './breath/pacer.ts'
 import { RecheckScreen } from './screens/RecheckScreen.tsx'
 import { SafetyScreen } from './screens/SafetyScreen.tsx'
 import { HomeScreen } from './screens/HomeScreen.tsx'
-import { HistoryScreen } from './screens/HistoryScreen.tsx'
+import { LabScreen } from './screens/LabScreen.tsx'
 import {
   addCheckIn,
   addTrip,
@@ -42,7 +42,7 @@ import { LangToggle } from './i18n/i18n.tsx'
 import { useT } from './i18n/context.ts'
 import './App.css'
 
-type Stage = 'home' | 'history' | 'tune' | 'summary' | 'trip' | 'recheck'
+type Stage = 'home' | 'lab' | 'tune' | 'summary' | 'trip' | 'recheck'
 
 /**
  * Screen changes crossfade (View Transitions, styled in App.css). Where the
@@ -156,7 +156,7 @@ export default function App() {
     }
   }
 
-  if (stage === 'history' && firstListen.done) {
+  if (stage === 'lab' && firstListen.done) {
     return (
       <Aura>
         <button
@@ -168,13 +168,13 @@ export default function App() {
           {mockHistory ? 'Real' : 'Mock 50'}
         </button>
         {mockHistory ? (
-          <HistoryScreen
+          <LabScreen
             entries={mockHistory}
             onClear={() => setMockHistory([])}
             onHome={goHome}
           />
         ) : (
-          <HistoryScreen
+          <LabScreen
             entries={history}
             onClear={() => afterDelete(clearHistory())}
             onHome={goHome}
@@ -192,7 +192,7 @@ export default function App() {
           onSplashDone={endSplash}
           onTune={restart}
           onVibrate={() => vibrate()}
-          onHistory={() => setStage('history')}
+          onLab={() => setStage('lab')}
           topBar={
             <header className="home-top">
               <span className="pv-label">v{__APP_VERSION__}</span>
