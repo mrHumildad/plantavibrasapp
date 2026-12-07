@@ -30,8 +30,24 @@
 
 import * as THREE from 'three'
 import type { NoteEvent } from '../audio/layers/padLayer'
-import { mulberry32, type Rng } from '../scape/random'
+import { mulberry32 } from '../scape/random'
 import { allowed, bloomAt, grownAt, growPlan, leafBranch, type Branch, type GardenForm } from './garden'
+import {
+  along,
+  barkTexture,
+  branchRadius,
+  ease,
+  groundTexture,
+  leafTexture,
+  moteTexture,
+  newFrame,
+  petalTexture,
+  placeBranch,
+  STEPS,
+  tipFraction,
+  UP,
+  type Frame,
+} from './gardenParts'
 import { createRateLimiter, MAX_EVENTS_PER_SECOND, MIN_FADE_IN_SECONDS, type VisualParams } from './visualMap'
 
 export interface GardenScene {
@@ -79,13 +95,10 @@ const START: Look = {
   starAlpha: 0.4,
 }
 
-const STEPS = 4
 const MAX_LEAVES = 220
 const MAX_FLOWERS = 60
 const PETALS = 5
 const LEAF_FADE_OUT = 3
-/** Trunk radius per px of the form's thickness (plant height ≈ 1). */
-const RADIUS_PER_PX = 0.002
 /** Rain and pollen live in a cylinder around the plant. */
 const AIR_RADIUS = 1.4
 const AIR_HEIGHT = 1.8
@@ -101,130 +114,6 @@ interface Leaf {
   dying?: number
 }
 
-/** One branch's placement this frame (pooled: one per branch, reused). */
-interface Frame {
-  live: boolean
-  base: THREE.Vector3
-  dir: THREE.Vector3
-  axis: THREE.Vector3
-  curve: number
-  length: number
-}
-
-const UP = new THREE.Vector3(0, 1, 0)
-const X = new THREE.Vector3(1, 0, 0)
-const WIND_AXIS = new THREE.Vector3(0, 0, 1)
-const ease = (t: number) => {
-  const x = Math.min(1, Math.max(0, t))
-  return x * x * (3 - 2 * x)
-}
-
-/* ── Procedural textures (seeded, no image files) ──────────────────────── */
-
-function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
-  const c = document.createElement('canvas')
-  c.width = w
-  c.height = h
-  const g = c.getContext('2d')
-  if (g) draw(g)
-  const tex = new THREE.CanvasTexture(c)
-  tex.colorSpace = THREE.SRGBColorSpace
-  return tex
-}
-
-/** Light bark: vertical streaks and knots, tinted per branch by the instance colour. */
-function barkTexture(rng: Rng) {
-  const tex = canvasTexture(64, 256, (g) => {
-    g.fillStyle = '#e6e6e6'
-    g.fillRect(0, 0, 64, 256)
-    for (let i = 0; i < 70; i++) {
-      const x = rng() * 64
-      const shade = 150 + Math.floor(rng() * 80)
-      g.strokeStyle = `rgba(${shade},${shade},${shade},0.55)`
-      g.lineWidth = 0.6 + rng() * 1.8
-      g.beginPath()
-      g.moveTo(x, 0)
-      g.bezierCurveTo(x + (rng() - 0.5) * 8, 85, x + (rng() - 0.5) * 8, 170, x + (rng() - 0.5) * 6, 256)
-      g.stroke()
-    }
-    for (let i = 0; i < 6; i++) {
-      g.fillStyle = 'rgba(120,120,120,0.45)'
-      g.beginPath()
-      g.ellipse(rng() * 64, rng() * 256, 2 + rng() * 3, 4 + rng() * 5, 0, 0, Math.PI * 2)
-      g.fill()
-    }
-  })
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
-  tex.repeat.set(1, 2)
-  return tex
-}
-
-/** A leaf lying along +x: pointed tip, midrib and side veins, soft alpha edge. */
-function leafTexture() {
-  return canvasTexture(128, 64, (g) => {
-    g.fillStyle = '#ffffff'
-    g.beginPath()
-    g.moveTo(2, 32)
-    g.quadraticCurveTo(48, -6, 126, 32)
-    g.quadraticCurveTo(48, 70, 2, 32)
-    g.fill()
-    g.strokeStyle = 'rgba(110,110,110,0.8)'
-    g.lineWidth = 1.6
-    g.beginPath()
-    g.moveTo(2, 32)
-    g.lineTo(120, 32)
-    g.stroke()
-    g.lineWidth = 0.8
-    for (let x = 18; x < 110; x += 14) {
-      g.beginPath()
-      g.moveTo(x, 32)
-      g.lineTo(x + 12, 32 - 12 * (1 - x / 140))
-      g.moveTo(x, 32)
-      g.lineTo(x + 12, 32 + 12 * (1 - x / 140))
-      g.stroke()
-    }
-  })
-}
-
-/** A soft petal along +x. */
-function petalTexture() {
-  return canvasTexture(64, 32, (g) => {
-    const grad = g.createLinearGradient(0, 0, 64, 0)
-    grad.addColorStop(0, 'rgba(255,255,255,0.65)')
-    grad.addColorStop(1, 'rgba(255,255,255,1)')
-    g.fillStyle = grad
-    g.beginPath()
-    g.moveTo(1, 16)
-    g.bezierCurveTo(20, -4, 62, 0, 63, 16)
-    g.bezierCurveTo(62, 32, 20, 36, 1, 16)
-    g.fill()
-  })
-}
-
-/** A soft round mote for pollen and fireflies. */
-function moteTexture() {
-  return canvasTexture(32, 32, (g) => {
-    const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16)
-    grad.addColorStop(0, 'rgba(255,255,255,1)')
-    grad.addColorStop(0.4, 'rgba(255,255,255,0.45)')
-    grad.addColorStop(1, 'rgba(255,255,255,0)')
-    g.fillStyle = grad
-    g.fillRect(0, 0, 32, 32)
-  })
-}
-
-/** Moss and soil: fine speckles fading out at the rim. */
-function groundTexture(rng: Rng) {
-  return canvasTexture(256, 256, (g) => {
-    for (let i = 0; i < 2600; i++) {
-      const a = rng() * Math.PI * 2
-      const r = Math.sqrt(rng()) * 126
-      const shade = 90 + Math.floor(rng() * 120)
-      g.fillStyle = `rgba(${shade},${shade},${shade},${0.22 * (1 - r / 128)})`
-      g.fillRect(128 + Math.cos(a) * r, 128 + Math.sin(a) * r, 0.6 + rng() * 1.2, 0.6 + rng() * 1.2)
-    }
-  })
-}
 
 /* ── The scene ──────────────────────────────────────────────────────────── */
 
@@ -407,14 +296,7 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
   const leaves: Leaf[] = []
   const startedAt = new Map<number, number>()
   // Pools: one frame per branch, reused every frame.
-  const frames: Frame[] = plan.map(() => ({
-    live: false,
-    base: new THREE.Vector3(),
-    dir: new THREE.Vector3(),
-    axis: new THREE.Vector3(),
-    curve: 0,
-    length: 0,
-  }))
+  const frames: Frame[] = plan.map(newFrame)
   const grown = new Float32Array(plan.length)
   const hasChild = new Uint8Array(plan.length)
   const heights: { id: number; height: number }[] = plan.map((b) => ({ id: b.id, height: 0 }))
@@ -429,30 +311,6 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
   const pb = new THREE.Vector3()
   const pd = new THREE.Vector3()
   const tmp = new THREE.Vector3()
-  const step = new THREE.Vector3()
-  const e1 = new THREE.Vector3()
-  const e2 = new THREE.Vector3()
-
-  /** Point and direction at fraction f (0…1 of full length) along a branch. */
-  function along(fr: Frame, f: number, outPos: THREE.Vector3, outDir: THREE.Vector3) {
-    outPos.copy(fr.base)
-    const seg = fr.length / STEPS
-    for (let j = 0; j < STEPS; j++) {
-      const a0 = j / STEPS
-      if (a0 >= f) break
-      const piece = Math.min(1, (f - a0) * STEPS)
-      step.copy(fr.dir).applyAxisAngle(fr.axis, fr.curve * (a0 + 0.5 / STEPS))
-      outPos.addScaledVector(step, seg * piece)
-    }
-    outDir.copy(fr.dir).applyAxisAngle(fr.axis, fr.curve * f).normalize()
-  }
-
-  /** A unit vector perpendicular to d, turned by `az` around it. */
-  function sideAxis(d: THREE.Vector3, az: number, out: THREE.Vector3) {
-    e1.crossVectors(d, Math.abs(d.y) < 0.9 ? UP : X).normalize()
-    e2.crossVectors(d, e1).normalize()
-    return out.copy(e1).multiplyScalar(Math.cos(az)).addScaledVector(e2, Math.sin(az)).normalize()
-  }
 
   function growth(b: Branch, parentGrown: number) {
     let started = startedAt.get(b.id)
@@ -523,23 +381,11 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
       const sway =
         look.gardenSway * form.swayScale * Math.sin(swayPhase + b.depth * 0.7 + b.id * 0.3) * depthK +
         flutter * 0.12 * depthK * depthK * Math.sin(flutterPhase + b.id * 1.9)
-      const straight = form.climb && b.depth === 0
-      if (b.parent < 0) {
-        fr.base.set(0, 0, 0)
-        sideAxis(UP, b.azimuth, fr.axis)
-        fr.dir.copy(UP).applyAxisAngle(fr.axis, straight ? 0 : b.angle)
-      } else {
-        along(frames[b.parent], b.start, fr.base, pd)
-        sideAxis(pd, b.azimuth, fr.axis)
-        fr.dir.copy(pd).applyAxisAngle(fr.axis, b.angle * look.gardenOpen)
-      }
-      fr.dir.applyAxisAngle(WIND_AXIS, sway).normalize()
-      fr.curve = straight ? 0 : form.curve
-      fr.length = b.length
+      placeBranch(b, frames, form, look.gardenOpen, sway)
 
       // Tube segments with a taper along the branch.
-      const r0 = Math.max(0.0012, b.width * RADIUS_PER_PX)
-      const tipFrac = b.depth + 1 >= form.depth ? 0.35 : 0.7
+      const r0 = branchRadius(b)
+      const tipFrac = tipFraction(b, form)
       along(fr, 0, pa, tmp)
       for (let j = 0; j < STEPS; j++) {
         along(fr, (g * (j + 1)) / STEPS, pb, tmp)
