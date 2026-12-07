@@ -1,0 +1,497 @@
+/**
+ * My forest in 3D (Three.js): every trip's plant, fully grown, standing
+ * together on one ground. One renderer and one scene for the whole forest,
+ * so it works on a phone whatever the number of plants (a WebGL context per
+ * plant would hit the browser's limit of ~8–16).
+ *
+ * - The plants: the same shapes as the trip's Garden (garden.ts growPlan +
+ *   gardenParts.ts), drawn grown at progress 1 with the trip's sound values
+ *   (forest.ts). Leaves are filled in (in the trip they came with the notes),
+ *   flowers open as far as the trip's bloom.
+ * - Draw calls: one each for all bark, all leaves, all petals and all flower
+ *   centres of the whole forest (instancing), one for the ground, one for the
+ *   pollen. Geometry is built once; nothing is rebuilt per frame.
+ * - Wind: a slow sway done on the GPU (a few lines added to the materials'
+ *   vertex shader), stronger toward the tops; no per-frame CPU work.
+ * - Camera: circles the forest slowly; drag to turn, pinch or wheel to come
+ *   closer. A tap on a plant reports which one (onPick).
+ * - Battery: at most 30 frames a second, nothing drawn while the page is
+ *   hidden, lower resolution on weak devices.
+ *
+ * The forest has no live sound, so its motion is a fixed, gentle drift
+ * (FOREST below). Nothing flashes.
+ */
+
+import * as THREE from 'three'
+import { mulberry32 } from '../scape/random'
+import { allowed, bloomAt, growPlan, type GardenForm } from './garden'
+import {
+  along,
+  barkTexture,
+  branchRadius,
+  groundTexture,
+  leafTexture,
+  moteTexture,
+  newFrame,
+  petalTexture,
+  placeBranch,
+  STEPS,
+  tipFraction,
+  UP,
+  type Frame,
+} from './gardenParts'
+
+/** One plant, ready to draw (colours already resolved to hex). */
+export interface ForestScenePlant {
+  form: GardenForm
+  seed: number
+  branching: number
+  open: number
+  bloom: number
+  leafSize: number
+  /** Where it stands on the ground. */
+  x: number
+  z: number
+  /** Trunk colour (the trip's start), tip colour (its goal), second landscape colour, ink. */
+  from: string
+  to: string
+  to2: string
+  ink: string
+}
+
+export interface ForestSceneOptions {
+  plants: ForestScenePlant[]
+  /** Radius of the ground the plants stand on. */
+  radius: number
+  reducedMotion: boolean
+  /** A tap on a plant: its index, or null for a tap on empty ground. */
+  onPick?: (index: number | null) => void
+}
+
+export interface ForestScene {
+  resize(): void
+  dispose(): void
+}
+
+/** The forest's fixed motion and budgets. */
+const FOREST = {
+  /** Sway at a plant's top (scene units), and its speed. */
+  sway: 0.025,
+  swayHz: 0.09,
+  /** Camera turns per second when nobody is touching it. */
+  orbitHz: 0.006,
+  /** Leaves at most per plant, and per branch. */
+  leavesPerPlant: 60,
+  leavesPerBranch: 3,
+  flowersPerPlant: 14,
+  petals: 5,
+  pollen: 260,
+  maxFps: 30,
+}
+
+/** A colour that disappears on the dark ground falls back to ink. */
+function visible(c: THREE.Color, ink: THREE.Color) {
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b < 0.24 ? c.copy(ink) : c
+}
+
+/** Adds the forest wind to a material: sway grows with height², phase drifts across the ground. */
+function addWind(mat: THREE.Material, uniforms: { uTime: { value: number }; uSway: { value: number } }) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = uniforms.uTime
+    shader.uniforms.uSway = uniforms.uSway
+    shader.vertexShader =
+      'uniform float uTime;\nuniform float uSway;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `vec4 mvPosition = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+  mvPosition = instanceMatrix * mvPosition;
+#endif
+float windH = max( mvPosition.y, 0.0 );
+float windP = uTime + dot( mvPosition.xz, vec2( 0.9, 0.6 ) );
+mvPosition.x += uSway * windH * windH * sin( windP );
+mvPosition.z += 0.4 * uSway * windH * windH * sin( windP * 1.3 + 1.7 );
+mvPosition = modelViewMatrix * mvPosition;
+gl_Position = projectionMatrix * mvPosition;`,
+      )
+  }
+}
+
+interface Built {
+  segments: { m: THREE.Matrix4; c: THREE.Color }[]
+  leaves: { m: THREE.Matrix4; c: THREE.Color }[]
+  petals: { m: THREE.Matrix4; c: THREE.Color }[]
+  centres: { m: THREE.Matrix4; c: THREE.Color }[]
+  /** Pick point: the middle of each plant, in world space. */
+  mids: THREE.Vector3[]
+  tallest: number
+}
+
+/** Every plant's instances, in world space. */
+function buildForest(plants: ForestScenePlant[]): Built {
+  const out: Built = { segments: [], leaves: [], petals: [], centres: [], mids: [], tallest: 0.3 }
+  const dummy = new THREE.Object3D()
+  const place = new THREE.Matrix4()
+  const pa = new THREE.Vector3()
+  const pb = new THREE.Vector3()
+  const pd = new THREE.Vector3()
+  const tmp = new THREE.Vector3()
+  const from = new THREE.Color()
+  const to = new THREE.Color()
+  const to2 = new THREE.Color()
+  const ink = new THREE.Color()
+  const world = (local: THREE.Matrix4) => new THREE.Matrix4().multiplyMatrices(place, local)
+
+  for (const p of plants) {
+    const plan = growPlan(p.form, p.seed)
+    const rng = mulberry32(p.seed ^ 0x5bd1e995)
+    ink.set(p.ink)
+    visible(from.set(p.from), ink)
+    visible(to.set(p.to), ink)
+    visible(to2.set(p.to2), ink)
+    place.makeRotationY(rng() * Math.PI * 2).setPosition(p.x, 0, p.z)
+
+    // Branches: the grown plant, with only the branches the trip's sound let in.
+    const frames: Frame[] = plan.map(newFrame)
+    const hasChild = new Uint8Array(plan.length)
+    let top = 0.05
+    for (const b of plan) {
+      if (b.parent >= 0 && !frames[b.parent].live) continue
+      if (!allowed(b, p.branching)) continue
+      placeBranch(b, frames, p.form, p.open, 0)
+      frames[b.id].live = true
+      if (b.parent >= 0) hasChild[b.parent] = 1
+      along(frames[b.id], 1, pa, tmp)
+      if (pa.y > top) top = pa.y
+    }
+    const segStart = out.segments.length
+    for (const b of plan) {
+      const fr = frames[b.id]
+      if (!fr.live) continue
+      const r0 = branchRadius(b)
+      const tipFrac = tipFraction(b, p.form)
+      along(fr, 0, pa, tmp)
+      for (let j = 0; j < STEPS; j++) {
+        along(fr, (j + 1) / STEPS, pb, tmp)
+        const r = r0 * (1 - (1 - tipFrac) * ((j + 0.5) / STEPS))
+        dummy.position.copy(pa).add(pb).multiplyScalar(0.5)
+        dummy.quaternion.setFromUnitVectors(UP, tmp.copy(pb).sub(pa).normalize())
+        dummy.scale.set(r, Math.max(1e-4, pa.distanceTo(pb)), r)
+        dummy.updateMatrix()
+        out.segments.push({ m: world(dummy.matrix), c: from.clone().lerp(to, Math.min(1, dummy.position.y / Math.max(0.2, top))) })
+        pa.copy(pb)
+      }
+    }
+    if (out.segments.length === segStart) continue
+
+    // Leaves: a few along each side branch, sized by the trip's leaf size.
+    if (p.form.leaf !== 'none') {
+      let count = 0
+      for (const b of plan) {
+        if (b.depth === 0 || !frames[b.id].live) continue
+        for (let k = 0; k < FOREST.leavesPerBranch && count < FOREST.leavesPerPlant; k++) {
+          along(frames[b.id], 0.3 + 0.7 * rng(), pa, pd)
+          dummy.position.copy(pa)
+          dummy.quaternion.setFromUnitVectors(UP, pd)
+          dummy.rotateY(rng() * Math.PI * 2)
+          dummy.rotateZ(0.55)
+          dummy.rotateX(0.5)
+          const s = 0.03 * (0.7 + 0.5 * rng()) * p.leafSize
+          if (p.form.leaf === 'long') dummy.scale.set(s * 3.4, s * 0.6, 1)
+          else if (p.form.leaf === 'needle') dummy.scale.set(s * 2, s * 0.18, 1)
+          else dummy.scale.set(s * 1.7, s, 1)
+          dummy.updateMatrix()
+          out.leaves.push({ m: world(dummy.matrix), c: rng() < 0.35 ? from.clone() : to.clone().lerp(to2, rng()) })
+          count++
+        }
+      }
+    }
+
+    // Flowers at the tips, open as far as the trip's bloom.
+    const open = bloomAt(1, p.bloom)
+    if (open > 0.02) {
+      const petal = to2.clone().lerp(ink, 0.45)
+      let flowers = 0
+      for (const b of plan) {
+        if (flowers >= FOREST.flowersPerPlant) break
+        if (!frames[b.id].live || hasChild[b.id]) continue
+        along(frames[b.id], 1, pa, pd)
+        const r = 0.05 * open
+        const turn = (b.id * 1.7) % (Math.PI * 2)
+        for (let k = 0; k < FOREST.petals; k++) {
+          dummy.position.copy(pa)
+          dummy.quaternion.setFromUnitVectors(UP, pd)
+          dummy.rotateY(turn + (k / FOREST.petals) * Math.PI * 2)
+          dummy.rotateZ((Math.PI / 2) * (1 - open) + 0.25)
+          dummy.scale.set(r, r, 1)
+          dummy.updateMatrix()
+          out.petals.push({ m: world(dummy.matrix), c: petal })
+        }
+        dummy.position.copy(pa)
+        dummy.quaternion.identity()
+        dummy.scale.setScalar(Math.max(0.002, r * 0.22))
+        dummy.updateMatrix()
+        out.centres.push({ m: world(dummy.matrix), c: ink.clone() })
+        flowers++
+      }
+    }
+    out.mids.push(new THREE.Vector3(p.x, top * 0.5, p.z))
+    if (top > out.tallest) out.tallest = top
+  }
+  return out
+}
+
+function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, items: { m: THREE.Matrix4; c: THREE.Color }[]) {
+  const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, items.length))
+  items.forEach((it, i) => {
+    mesh.setMatrixAt(i, it.m)
+    mesh.setColorAt(i, it.c)
+  })
+  mesh.count = items.length
+  mesh.instanceMatrix.needsUpdate = true
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+  // Bounds come from the base geometry, not the spread-out instances: never cull.
+  mesh.frustumCulled = false
+  return mesh
+}
+
+export function createForestScene(canvas: HTMLCanvasElement, options: ForestSceneOptions): ForestScene {
+  const { plants, radius } = options
+  const lowPower = (navigator.hardwareConcurrency ?? 8) <= 4
+  const motion = options.reducedMotion ? 0.35 : 1
+  const rng = mulberry32(0xf0e57)
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowPower, alpha: true, powerPreference: 'low-power' })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPower ? 1.25 : 1.5))
+  renderer.setClearColor(0x000000, 0)
+  const scene = new THREE.Scene()
+  scene.fog = new THREE.FogExp2(0x032201, 0.9 / Math.max(3, radius * 2.2))
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.02, 80)
+
+  const ink = new THREE.Color(plants[0]?.ink ?? '#f0f4ed')
+  const hemi = new THREE.HemisphereLight(0xf0f4ed, 0x183516, 1.7)
+  const sun = new THREE.DirectionalLight(0xf0f4ed, 1.3)
+  sun.position.set(2, 4, 1.5)
+  scene.add(hemi, sun)
+
+  const wind = { uTime: { value: 0 }, uSway: { value: FOREST.sway * motion } }
+  const barkTex = barkTexture(rng)
+  const leafTex = leafTexture()
+  const petalTex = petalTexture()
+  const moteTex = moteTexture()
+  const groundTex = groundTexture(rng)
+  const barkMat = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.95, metalness: 0 })
+  const leafMat = new THREE.MeshStandardMaterial({ map: leafTex, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.7 })
+  const petalMat = new THREE.MeshStandardMaterial({
+    map: petalTex,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    roughness: 0.5,
+    emissive: new THREE.Color(0xffffff),
+    emissiveIntensity: 0.18,
+  })
+  const centreMat = new THREE.MeshStandardMaterial({ roughness: 0.6 })
+  for (const m of [barkMat, leafMat, petalMat, centreMat]) addWind(m, wind)
+
+  const built = buildForest(plants)
+  const barkGeo = new THREE.CylinderGeometry(0.82, 1, 1, 6, 1, true)
+  const leafGeo = new THREE.PlaneGeometry(1, 1)
+  leafGeo.translate(0.5, 0, 0)
+  const petalGeo = new THREE.PlaneGeometry(1, 0.5)
+  petalGeo.translate(0.5, 0, 0)
+  scene.add(
+    instanced(barkGeo, barkMat, built.segments),
+    instanced(leafGeo, leafMat, built.leaves),
+    instanced(petalGeo, petalMat, built.petals),
+    instanced(new THREE.SphereGeometry(1, 8, 6), centreMat, built.centres),
+  )
+
+  // Ground: one mossy disc under the whole forest.
+  groundTex.wrapS = groundTex.wrapT = THREE.ClampToEdgeWrapping
+  const ground = new THREE.Mesh(
+    new THREE.CircleGeometry(radius + 0.8, 64),
+    new THREE.MeshStandardMaterial({ map: groundTex, transparent: true, depthWrite: false, roughness: 1 }),
+  )
+  ground.rotation.x = -Math.PI / 2
+  scene.add(ground)
+
+  // Pollen drifting up through the forest.
+  const motes = lowPower ? Math.round(FOREST.pollen / 2) : FOREST.pollen
+  const height = built.tallest * 1.6 + 0.4
+  const pollenBase = new Float32Array(motes * 3)
+  const pollenPhase = new Float32Array(motes)
+  for (let i = 0; i < motes; i++) {
+    const a = rng() * Math.PI * 2
+    const r = Math.sqrt(rng()) * (radius + 0.5)
+    pollenBase[i * 3] = Math.cos(a) * r
+    pollenBase[i * 3 + 1] = rng() * height
+    pollenBase[i * 3 + 2] = Math.sin(a) * r
+    pollenPhase[i] = rng() * Math.PI * 2
+  }
+  const pollenPos = new Float32Array(motes * 3)
+  const pollenGeo = new THREE.BufferGeometry()
+  pollenGeo.setAttribute('position', new THREE.BufferAttribute(pollenPos, 3).setUsage(THREE.DynamicDrawUsage))
+  const pollenMat = new THREE.PointsMaterial({
+    map: moteTex,
+    size: 0.03,
+    transparent: true,
+    opacity: 0.5,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    color: new THREE.Color(plants[plants.length - 1]?.to ?? '#b8fe1e').lerp(ink, 0.5),
+  })
+  const pollen = new THREE.Points(pollenGeo, pollenMat)
+  pollen.frustumCulled = false
+  scene.add(pollen)
+
+  // Camera: orbit (auto, or dragged), zoom between a close look and the whole forest.
+  const far = Math.max(2.2, radius * 2.1 + built.tallest)
+  const near = Math.max(1.1, built.tallest * 1.6)
+  let orbit = 0.6
+  let dist = Math.min(far, Math.max(near, radius * 1.6 + 1))
+  let lastTouch = -Infinity
+  let time = 0
+  let rise = 0
+  let last = performance.now()
+  let acc = 0
+  let raf = 0
+  let disposed = false
+
+  // Pointers: one finger turns, two pinch; a short tap picks a plant.
+  const pointers = new Map<number, { x: number; y: number }>()
+  let downAt = { x: 0, y: 0, t: 0 }
+  let moved = 0
+  let pinch = 0
+  function onDown(e: PointerEvent) {
+    canvas.setPointerCapture?.(e.pointerId)
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (pointers.size === 1) {
+      downAt = { x: e.clientX, y: e.clientY, t: performance.now() }
+      moved = 0
+    }
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()]
+      pinch = Math.hypot(a.x - b.x, a.y - b.y)
+    }
+    lastTouch = time
+  }
+  function onMove(e: PointerEvent) {
+    const prev = pointers.get(e.pointerId)
+    if (!prev) return
+    const next = { x: e.clientX, y: e.clientY }
+    pointers.set(e.pointerId, next)
+    lastTouch = time
+    if (pointers.size === 1) {
+      const dx = next.x - prev.x
+      moved += Math.abs(dx) + Math.abs(next.y - prev.y)
+      orbit += (dx / Math.max(200, canvas.clientWidth)) * Math.PI
+    } else if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()]
+      const d = Math.hypot(a.x - b.x, a.y - b.y)
+      if (pinch > 0) dist = Math.min(far, Math.max(near, dist * (pinch / Math.max(1, d))))
+      pinch = d
+      moved += 100
+    }
+  }
+  function onUp(e: PointerEvent) {
+    const was = pointers.size
+    pointers.delete(e.pointerId)
+    if (was === 1 && moved < 10 && performance.now() - downAt.t < 500) pick(e.clientX, e.clientY)
+  }
+  function onWheel(e: WheelEvent) {
+    e.preventDefault()
+    dist = Math.min(far, Math.max(near, dist * (1 + Math.sign(e.deltaY) * 0.1)))
+    lastTouch = time
+  }
+  const projected = new THREE.Vector3()
+  function pick(clientX: number, clientY: number) {
+    if (!options.onPick) return
+    const rect = canvas.getBoundingClientRect()
+    let best: number | null = null
+    let bestD = Math.max(36, rect.width * 0.08)
+    built.mids.forEach((m, i) => {
+      projected.copy(m).project(camera)
+      if (projected.z > 1) return
+      const x = rect.left + ((projected.x + 1) / 2) * rect.width
+      const y = rect.top + ((1 - projected.y) / 2) * rect.height
+      const d = Math.hypot(x - clientX, y - clientY)
+      if (d < bestD) {
+        bestD = d
+        best = i
+      }
+    })
+    options.onPick(best)
+  }
+  canvas.addEventListener('pointerdown', onDown)
+  canvas.addEventListener('pointermove', onMove)
+  canvas.addEventListener('pointerup', onUp)
+  canvas.addEventListener('pointercancel', onUp)
+  canvas.addEventListener('wheel', onWheel, { passive: false })
+  canvas.style.touchAction = 'none'
+
+  function draw(dt: number) {
+    time += dt
+    wind.uTime.value += dt * motion * FOREST.swayHz * Math.PI * 2
+    // Auto-orbit, resuming gently a few seconds after the last touch.
+    const idle = Math.min(1, Math.max(0, (time - lastTouch - 4) / 3))
+    orbit += dt * motion * FOREST.orbitHz * Math.PI * 2 * idle
+    rise += dt * motion * 0.03
+    for (let i = 0; i < motes; i++) {
+      const o = i * 3
+      const ph = pollenPhase[i]
+      pollenPos[o] = pollenBase[o] + 0.08 * Math.sin(time * 0.3 + ph)
+      pollenPos[o + 1] = (pollenBase[o + 1] + rise * (0.6 + 0.4 * Math.sin(ph))) % height
+      pollenPos[o + 2] = pollenBase[o + 2] + 0.08 * Math.cos(time * 0.27 + ph * 1.3)
+    }
+    ;(pollenGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true
+    const lookY = built.tallest * 0.45
+    camera.position.set(Math.cos(orbit) * dist, lookY + dist * 0.42, Math.sin(orbit) * dist)
+    camera.lookAt(0, lookY, 0)
+    renderer.render(scene, camera)
+  }
+
+  function frame() {
+    if (disposed) return
+    raf = requestAnimationFrame(frame)
+    const now = performance.now()
+    const dt = Math.min((now - last) / 1000, 0.1)
+    last = now
+    if (document.hidden) return
+    acc += dt
+    if (acc < 1 / FOREST.maxFps - 0.002) return
+    draw(Math.min(acc, 0.1))
+    acc = 0
+  }
+
+  const api: ForestScene = {
+    resize() {
+      const w = canvas.clientWidth || window.innerWidth
+      const h = canvas.clientHeight || window.innerHeight
+      renderer.setSize(w, h, false)
+      camera.aspect = w / h
+      camera.updateProjectionMatrix()
+    },
+    dispose() {
+      disposed = true
+      cancelAnimationFrame(raf)
+      canvas.removeEventListener('pointerdown', onDown)
+      canvas.removeEventListener('pointermove', onMove)
+      canvas.removeEventListener('pointerup', onUp)
+      canvas.removeEventListener('pointercancel', onUp)
+      canvas.removeEventListener('wheel', onWheel)
+      scene.traverse((o) => {
+        const obj = o as THREE.Mesh
+        obj.geometry?.dispose()
+        const mat = obj.material as THREE.Material | THREE.Material[] | undefined
+        for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) m.dispose()
+      })
+      for (const t of [barkTex, leafTex, petalTex, moteTex, groundTex]) t.dispose()
+      renderer.dispose()
+    },
+  }
+
+  api.resize()
+  frame()
+  return api
+}
