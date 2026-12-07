@@ -1,0 +1,105 @@
+/**
+ * My forest: every trip the person took, as the plant it grew. One plant per
+ * trip; check-ins that were never taken as a trip grow nothing.
+ *
+ * Pure (tested in Node): which plants, their shape, seed, sound values and
+ * colours, and where each stands. forestScene.ts draws them.
+ *
+ * - New trips store their plant (TripRecord.plant: seed and the sound's garden
+ *   values at the end of the trip).
+ * - Older trips, and Mock 50, have none: the plant is rebuilt from the
+ *   check-in's answers the way the trip built it (visualOptions for the shape
+ *   and seed, the destination sound B for the garden values).
+ */
+
+import type { AffectPoint } from '../audio/tone'
+import { tripEfficiency } from '../checkin/recheck'
+import type { Profile } from '../checkin/profile'
+import { quadrantOf, type DestinationId, type Quadrant } from '../checkin/scoring'
+import { resultOf, type HistoryEntry, type PlantRecord, type TripRecord } from '../history/history'
+import { buildScapes, visualOptions } from '../scape/personalize'
+import type { GardenForm } from '../trip/garden'
+import { visualFromScape } from '../trip/visualMap'
+import type { VisualParams } from '../trip/visualMap'
+
+/** The sound's garden values a grown plant keeps. */
+export type PlantLook = Omit<PlantRecord, 'seed'>
+
+export interface ForestPlant {
+  /** `${check-in id}#${trip index}`: stable across reloads. */
+  id: string
+  /** ISO time the trip arrived. */
+  at: string
+  form: GardenForm
+  seed: number
+  look: PlantLook
+  /** Quadrants of the trip's start and goal: trunk and tip colours. */
+  from: Quadrant
+  to: Quadrant
+  /** The landscape's colour tokens (leaves, petals). */
+  palette: [string, string]
+  destination: DestinationId
+  /** Where the person landed, if they answered the re-check. */
+  after?: AffectPoint
+  /** −1 … 1, with a re-check. */
+  efficiency?: number
+  /** The plant was rebuilt from the answers (no stored plant). */
+  rebuilt: boolean
+}
+
+/** The garden values of a sound picture, as a plant keeps them. */
+export function plantLookFrom(v: Pick<VisualParams, 'gardenBranching' | 'gardenOpen' | 'gardenBloom' | 'gardenLeafSize'>): PlantLook {
+  return { branching: v.gardenBranching, open: v.gardenOpen, bloom: v.gardenBloom, leafSize: v.gardenLeafSize }
+}
+
+function plantOf(entry: HistoryEntry, trip: TripRecord, index: number, profile: Profile | null): ForestPlant {
+  const result = resultOf(entry)
+  const options = visualOptions(result, profile)
+  const start = trip.start ?? result.start
+  const goal = trip.goal ?? result.destination.point
+  const stored = trip.plant
+  const look = stored
+    ? { branching: stored.branching, open: stored.open, bloom: stored.bloom, leafSize: stored.leafSize }
+    : plantLookFrom(visualFromScape(buildScapes(result, profile).b))
+  const plant: ForestPlant = {
+    id: `${entry.id}#${index}`,
+    at: trip.at,
+    form: options.garden,
+    seed: stored?.seed ?? options.seed,
+    look,
+    from: quadrantOf(start),
+    to: quadrantOf(goal),
+    palette: options.palette,
+    destination: result.destination.id,
+    rebuilt: !stored,
+  }
+  if (trip.after) {
+    plant.after = trip.after
+    plant.efficiency = tripEfficiency(start, goal, trip.after).efficiency
+  }
+  return plant
+}
+
+/** Every trip's plant, oldest first (the oldest stand in the middle of the forest). */
+export function forestPlants(entries: HistoryEntry[], profile: Profile | null): ForestPlant[] {
+  const out: ForestPlant[] = []
+  for (const e of entries) e.trips.forEach((t, i) => out.push(plantOf(e, t, i, profile)))
+  return out.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+}
+
+/** Golden angle: neighbours on the spiral never line up in rows. */
+const GOLDEN = Math.PI * (3 - Math.sqrt(5))
+
+/**
+ * Where the i-th plant stands on the ground (x, z): a sunflower spiral, the
+ * first plant in the centre and each new one further out, `spacing` apart on
+ * average. Deterministic: the same forest always stands the same way.
+ */
+export function forestSpot(i: number, spacing: number): { x: number; z: number } {
+  const r = spacing * Math.sqrt(i + 0.35)
+  const a = i * GOLDEN
+  return { x: Math.cos(a) * r, z: Math.sin(a) * r }
+}
+
+/** The forest's radius for `count` plants (for the ground and the camera). */
+export const forestRadius = (count: number, spacing: number) => spacing * Math.sqrt(Math.max(1, count) + 0.35)

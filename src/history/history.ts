@@ -47,6 +47,21 @@ export interface TripRecord {
   /** The trip's own start and goal, when they differ from the check-in's (picked on the map for Vibrate). */
   start?: AffectPoint
   goal?: AffectPoint
+  /** The plant this trip grew (My forest). Older trips have none and are rebuilt from the answers. */
+  plant?: PlantRecord
+}
+
+/**
+ * What the Garden needs to redraw a trip's plant fully grown. The shape comes
+ * from the check-in's landscape; these are the seed and the sound's garden
+ * values at the end of the trip (src/wiring/picture.ts).
+ */
+export interface PlantRecord {
+  seed: number
+  branching: number
+  open: number
+  bloom: number
+  leafSize: number
 }
 
 export interface HistoryEntry {
@@ -121,7 +136,21 @@ function parseTrip(t: unknown): TripRecord | null {
     trip.start = point(r.start)
     trip.goal = point(r.goal)
   }
+  const plant = parsePlant(r.plant)
+  if (plant) trip.plant = plant
   return trip
+}
+
+const finiteIn = (v: unknown, min: number, max: number): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max
+
+/** A stored plant, or null when it is missing or malformed (the trip then rebuilds it). */
+export function parsePlant(p: unknown): PlantRecord | null {
+  if (!p || typeof p !== 'object') return null
+  const r = p as Record<string, unknown>
+  if (!(typeof r.seed === 'number' && Number.isInteger(r.seed))) return null
+  if (!finiteIn(r.branching, 0, 1) || !finiteIn(r.open, 0, 3) || !finiteIn(r.bloom, 0, 3) || !finiteIn(r.leafSize, 0, 5)) return null
+  return { seed: r.seed, branching: r.branching, open: r.open, bloom: r.bloom, leafSize: r.leafSize }
 }
 
 const point = (p: AffectPoint): AffectPoint => ({ valence: p.valence, arousal: p.arousal })
@@ -176,18 +205,26 @@ export function addCheckIn(
   return save([entry, ...entries.filter((e) => e.id !== entry.id)], store)
 }
 
-/** A trip from this check-in arrived; `route` when it was steered from points picked on the map. */
+/**
+ * A trip from this check-in arrived; `route` when it was steered from points
+ * picked on the map; `plant` is the plant it grew, for My forest.
+ */
 export function addTrip(
   entries: HistoryEntry[],
   id: string,
   at: Date = new Date(),
   store: KeyValueStore | null = browserStore(),
   route?: { start: AffectPoint; goal: AffectPoint },
+  plant?: PlantRecord,
 ): HistoryEntry[] {
   const trip: TripRecord = { at: at.toISOString() }
   if (route) {
     trip.start = point(route.start)
     trip.goal = point(route.goal)
+  }
+  if (plant) {
+    const ok = parsePlant(plant)
+    if (ok) trip.plant = ok
   }
   return save(
     entries.map((e) => (e.id === id ? { ...e, trips: [...e.trips, trip] } : e)),

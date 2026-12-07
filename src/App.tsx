@@ -25,6 +25,7 @@ import {
   type HistoryEntry,
 } from './history/history.ts'
 import { makeMockHistory } from './history/mockHistory.ts'
+import { plantLookFrom } from './forest/forest.ts'
 import { loadFirstListen, saveFirstListen, type FirstListen } from './safety/firstListen.ts'
 import { createTripPlan } from './trip/tripPlan.ts'
 import { scapeFromPoint, type Feeds, type Scape } from './scape/scape.ts'
@@ -223,6 +224,7 @@ export default function App() {
       ...tripOptions(checkIn, profile),
     })
     const pacerStart = pacerStartFromAnswers(checkIn.answers)
+    const look = visualOptions(checkIn, profile)
     return (
       <ListenScreen
         key={round}
@@ -236,12 +238,20 @@ export default function App() {
           pacer: createPacerPlan(route, pacerStart ?? undefined, DESTINATION_BREATH_BPM[checkIn.destination.id]),
           pacerOn: pacerRecommended(checkIn.factors, checkIn.destination.id),
         }}
-        look={visualOptions(checkIn, profile)}
+        look={look}
         destinationLabel={destLabel}
-        onSessionEnd={() =>
+        onSessionEnd={(picture) =>
           entryId &&
           setHistory((h) =>
-            addTrip(h, entryId, new Date(), undefined, pickRoute ? { start: checkIn.start, goal: checkIn.destination.point } : undefined),
+            addTrip(
+              h,
+              entryId,
+              new Date(),
+              undefined,
+              pickRoute ? { start: checkIn.start, goal: checkIn.destination.point } : undefined,
+              // The plant this trip grew, for My forest.
+              picture ? { seed: look.seed, ...plantLookFrom(picture) } : undefined,
+            ),
           )
         }
         onArrive={() => setStage('recheck')}

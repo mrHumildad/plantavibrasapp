@@ -12,6 +12,7 @@ import { loadTripVisual, nextTripVisual, plantOnly, saveTripVisual, type TripVis
 import { LANDSCAPE_PRESETS } from '../scape/personalize'
 import type { VisualOptions } from '../scape/personalize'
 import type { Scape } from '../scape/scape'
+import { visualFromScape, type VisualParams } from '../trip/visualMap'
 import { HeadphoneStep } from './HeadphoneStep'
 import { useT } from '../i18n/context'
 
@@ -27,8 +28,11 @@ interface ListenScreenProps {
   onArrive: () => void
   /** Cancels the trip (no history entry) and returns to Home. */
   onHome: () => void
-  /** Once, when the session ends (arrived, ended early or hard stop). */
-  onSessionEnd?: () => void
+  /**
+   * Once, when the session ends (arrived, ended early or hard stop), with the
+   * sound's picture at that moment: the grown plant keeps its garden values.
+   */
+  onSessionEnd?: (picture: VisualParams | null) => void
   initialGainDb: number
   onGainCommit: (db: number) => void
 }
@@ -110,10 +114,16 @@ export function ListenScreen({
   const sessionLive = session.state === 'running' || session.state === 'fading'
   const ended = session.state === 'ended'
   const reportedEnd = useRef(false)
+  // The latest sound, for the end report (synced before the effect below runs).
+  const scapeRef = useRef<Scape | null>(null)
+  useEffect(() => {
+    scapeRef.current = core.scape
+  })
   useEffect(() => {
     if (!ended || reportedEnd.current) return
     reportedEnd.current = true
-    onSessionEnd?.()
+    const last = scapeRef.current
+    onSessionEnd?.(last ? visualFromScape(last) : null)
   }, [ended, onSessionEnd])
   const route = plan.route
   const here = position?.point ?? route?.start
