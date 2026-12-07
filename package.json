@@ -1,7 +1,7 @@
 {
   "name": "plantavibras",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,7 +15,8 @@
     "perf:preview": "vite preview --config performance/vite.config.ts",
     "android:init": "npm run build && cap add android && node scripts/android-manifest.mjs",
     "android:sync": "npm run build && cap sync android && node scripts/android-manifest.mjs",
-    "android:apk": "npm run android:sync && ./android/gradlew -p android assembleDebug"
+    "android:apk": "npm run android:sync && ./android/gradlew -p android assembleDebug",
+    "android:aab": "npm run android:sync && ./android/gradlew -p android bundleRelease && cp android/app/build/outputs/bundle/release/app-release.aab plantavibras.aab"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",

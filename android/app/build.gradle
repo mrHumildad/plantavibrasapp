@@ -1,5 +1,13 @@
 apply plugin: 'com.android.application'
 
+// Upload signing for Google Play. The four properties live in the user-level
+// ~/.gradle/gradle.properties, never in this repo. Play App Signing holds the
+// real app-signing key: this keystore is only the upload key.
+def uploadStoreFile = providers.gradleProperty('PLANTAVIBRAS_UPLOAD_STORE_FILE').orNull
+def uploadKeyAlias = providers.gradleProperty('PLANTAVIBRAS_UPLOAD_KEY_ALIAS').orNull
+def uploadStorePassword = providers.gradleProperty('PLANTAVIBRAS_UPLOAD_STORE_PASSWORD').orNull
+def uploadKeyPassword = providers.gradleProperty('PLANTAVIBRAS_UPLOAD_KEY_PASSWORD').orNull
+
 android {
     namespace = "com.plantavibras.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +15,9 @@ android {
         applicationId "com.plantavibras.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 101
-        versionName "0.2.0"
+        // Never reuse a number: Play rejects it (the test phone had 100, then 101).
+        versionCode 102
+        versionName "0.3.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,10 +25,42 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (uploadStoreFile) {
+                storeFile file(uploadStoreFile)
+                storePassword uploadStorePassword
+                keyAlias uploadKeyAlias
+                keyPassword uploadKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
+            signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+// Gradle would happily emit an unsigned release bundle and the mistake would
+// only show up as a Play Console rejection. Fail here instead.
+tasks.matching { it.name in ['signReleaseBundle', 'packageRelease', 'bundleRelease', 'assembleRelease'] }.configureEach { task ->
+    task.doFirst {
+        def required = [
+            'PLANTAVIBRAS_UPLOAD_STORE_FILE'    : uploadStoreFile,
+            'PLANTAVIBRAS_UPLOAD_KEY_ALIAS'     : uploadKeyAlias,
+            'PLANTAVIBRAS_UPLOAD_STORE_PASSWORD': uploadStorePassword,
+            'PLANTAVIBRAS_UPLOAD_KEY_PASSWORD'  : uploadKeyPassword,
+        ]
+        def missing = required.findAll { key, value -> !value }.keySet()
+        if (!missing.isEmpty()) {
+            throw new GradleException("Release signing is not configured: missing " +
+                "${missing.join(', ')} in ~/.gradle/gradle.properties.")
+        }
+        if (!file(uploadStoreFile).exists()) {
+            throw new GradleException("Upload keystore not found: ${uploadStoreFile}")
         }
     }
 }

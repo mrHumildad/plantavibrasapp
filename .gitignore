@@ -28,3 +28,6 @@ releases/
 
 experiment/
 .freebuff/
+
+# Release bundles for Google Play (built locally, uploaded by hand)
+*.aab
