@@ -11,6 +11,7 @@ export const ca: Strings = {
     vibrate: 'Vibra',
     tune: 'Afina',
     lab: 'Laboratori',
+    forest: 'El meu bosc',
   },
 
   common: {
@@ -248,6 +249,17 @@ export const ca: Strings = {
     trend: { efficiency: 'Eficàcia', valence: 'Ànim', arousal: 'Energia' },
     trendEmpty: "Situa't al mapa després d'un viatge per veure com et mouen els viatges.",
     trendAria: (item) => `${item} abans i després de cada viatge`,
+  },
+
+  forest: {
+    title: 'El meu bosc',
+    empty: 'El teu primer viatge planta el teu primer arbre.',
+    count: (n) => `${n} ${n === 1 ? 'planta' : 'plantes'}`,
+    hint: "Arrossega per voltar, pinça per acostar-te, toca una planta.",
+    unavailable: 'Aquest dispositiu no pot dibuixar el bosc en 3D.',
+    close: 'Tanca',
+    result: (pct) => `${pct}% del camí`,
+    noResult: 'Sense revisió',
   },
 
   map: {

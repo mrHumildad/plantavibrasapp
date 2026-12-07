@@ -11,8 +11,8 @@ interface ForestCanvasProps {
   onUnavailable: () => void
 }
 
-/** Average distance between neighbouring plants (a grown plant is about 1 tall). */
-const SPACING = 1.15
+/** Average distance between neighbouring plants (a forest plant is about 1 tall). */
+const SPACING = 1.1
 
 const TOKEN: Record<Quadrant, string> = {
   calm: '--teal',

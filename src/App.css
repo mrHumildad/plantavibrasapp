@@ -1208,7 +1208,7 @@
   font-size: 18px;
 }
 
-/* Test and History: dark instruments next to the one lime fill. Forest
+/* Tune, My forest and Lab: dark instruments next to the one lime fill. Forest
    fill, a hairline frame and uppercase mono, like lab panel readouts; each
    reads in its own palette colour (Test cyan, History lavender). */
 .home-btn--alt {
@@ -1229,6 +1229,7 @@
 
 .home-btn--tune { --btn-c: 53 224 208; } /* --data-character */
 .home-btn--lab { --btn-c: 210 214 239; } /* --lavender */
+.home-btn--forest { --btn-c: 255 180 84; } /* --data-today */
 
 .home-btn--alt:hover {
   border-color: rgb(var(--btn-c));
@@ -1580,3 +1581,58 @@
 .summary-length .toggle-row { justify-content: center; align-items: center; flex-wrap: nowrap; gap: var(--space-4); }
 .summary-length-value { min-width: 6ch; text-align: center; font: var(--text-body); }
 .summary-binaural-hint { margin: 0; text-align: center; color: var(--ink-muted); }
+
+/* ── My forest: the 3D forest fills the screen; title, card and Home float over it. ── */
+.forest {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) 0 var(--space-4);
+  /* Taps pass through to the forest, except on the controls below. */
+  pointer-events: none;
+}
+.forest-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  touch-action: none;
+  pointer-events: auto;
+}
+.forest-top,
+.forest-bottom {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+.forest-top p { margin: 0; color: var(--ink-muted); }
+.forest-title { margin: 0; }
+.forest-empty {
+  position: relative;
+  z-index: 1;
+  max-width: 28ch;
+  text-align: center;
+}
+.forest-hint { margin: 0; color: var(--ink-muted); }
+.forest-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ground) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  pointer-events: auto;
+}
+.forest-home { pointer-events: auto; }

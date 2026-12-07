@@ -13,6 +13,7 @@ import { RecheckScreen } from './screens/RecheckScreen.tsx'
 import { SafetyScreen } from './screens/SafetyScreen.tsx'
 import { HomeScreen } from './screens/HomeScreen.tsx'
 import { LabScreen } from './screens/LabScreen.tsx'
+import { ForestScreen } from './screens/ForestScreen.tsx'
 import {
   addCheckIn,
   addTrip,
@@ -43,7 +44,7 @@ import { LangToggle } from './i18n/i18n.tsx'
 import { useT } from './i18n/context.ts'
 import './App.css'
 
-type Stage = 'home' | 'lab' | 'tune' | 'summary' | 'trip' | 'recheck'
+type Stage = 'home' | 'lab' | 'forest' | 'tune' | 'summary' | 'trip' | 'recheck'
 
 /**
  * Screen changes crossfade (View Transitions, styled in App.css). Where the
@@ -70,7 +71,7 @@ export default function App() {
   const [splash, setSplash] = useState(true)
   const endSplash = useCallback(() => setSplash(false), [])
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory())
-  // Dev only: a fake 50-session history shown in History, never saved.
+  // Testing: a fake 50-session history shown in the Lab and My forest, never saved.
   const [mockHistory, setMockHistory] = useState<HistoryEntry[] | null>(null)
   // The check-in the next trip uses: the newest one, or one picked in History.
   const [entryId, setEntryId] = useState<string | null>(() => history[0]?.id ?? null)
@@ -157,17 +158,31 @@ export default function App() {
     }
   }
 
+  // Testing: the same fake history in the Lab and in My forest.
+  const mockToggle = (
+    <button
+      type="button"
+      className="pv-quiet mock-toggle"
+      onClick={() => setMockHistory((m) => (m ? null : makeMockHistory(50)))}
+      title="Testing: show a fake 50-session history (not saved)"
+    >
+      {mockHistory ? 'Real' : 'Mock 50'}
+    </button>
+  )
+
+  if (stage === 'forest' && firstListen.done) {
+    return (
+      <Aura>
+        {mockToggle}
+        <ForestScreen entries={mockHistory ?? history} profile={profile} onHome={goHome} />
+      </Aura>
+    )
+  }
+
   if (stage === 'lab' && firstListen.done) {
     return (
       <Aura>
-        <button
-          type="button"
-          className="pv-quiet mock-toggle"
-          onClick={() => setMockHistory((m) => (m ? null : makeMockHistory(50)))}
-          title="Testing: show a fake 50-session history (not saved)"
-        >
-          {mockHistory ? 'Real' : 'Mock 50'}
-        </button>
+        {mockToggle}
         {mockHistory ? (
           <LabScreen
             entries={mockHistory}
@@ -194,6 +209,7 @@ export default function App() {
           onTune={restart}
           onVibrate={() => vibrate()}
           onLab={() => setStage('lab')}
+          onForest={() => setStage('forest')}
           topBar={
             <header className="home-top">
               <span className="pv-label">v{__APP_VERSION__}</span>

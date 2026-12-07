@@ -14,6 +14,7 @@ interface HomeScreenProps {
   onTune: () => void
   onVibrate: () => void
   onLab: () => void
+  onForest: () => void
   topBar: ReactNode
 }
 
@@ -23,7 +24,7 @@ interface HomeScreenProps {
  * so the change is one continuous movement rather than a cut.
  * The breath is a slow scale and glow (≈ 15/min, no flashes, ≤ 3 Hz rule).
  */
-export function HomeScreen({ splash, onSplashDone, gate, onTune, onVibrate, onLab, topBar }: HomeScreenProps) {
+export function HomeScreen({ splash, onSplashDone, gate, onTune, onVibrate, onLab, onForest, topBar }: HomeScreenProps) {
   const [settled, setSettled] = useState(!splash)
   const t = useT()
 
@@ -61,6 +62,9 @@ export function HomeScreen({ splash, onSplashDone, gate, onTune, onVibrate, onLa
             </button>
             <button type="button" className="home-btn home-btn--alt home-btn--tune" onClick={onTune} tabIndex={settled ? 0 : -1}>
               {t.home.tune}
+            </button>
+            <button type="button" className="home-btn home-btn--alt home-btn--forest" onClick={onForest} tabIndex={settled ? 0 : -1}>
+              {t.home.forest}
             </button>
             <button type="button" className="home-btn home-btn--alt home-btn--lab" onClick={onLab} tabIndex={settled ? 0 : -1}>
               {t.home.lab}

@@ -16,6 +16,7 @@ export const en = {
     vibrate: 'Vibrate',
     tune: 'Tune',
     lab: 'Lab',
+    forest: 'My forest',
   },
 
   common: {
@@ -260,6 +261,17 @@ export const en = {
     trend: { efficiency: 'Efficiency', valence: 'Mood', arousal: 'Energy' },
     trendEmpty: 'Place yourself on the map after a trip to see how trips move you.',
     trendAria: (item: string) => `${item} before and after each trip`,
+  },
+
+  forest: {
+    title: 'My forest',
+    empty: 'Your first trip plants your first tree.',
+    count: (n: number) => plural(n, 'plant', 'plants'),
+    hint: 'Drag to walk around, pinch to come closer, tap a plant.',
+    unavailable: 'This device cannot draw the forest in 3D.',
+    close: 'Close',
+    result: (pct: number) => `${pct}% of the way`,
+    noResult: 'No re-check',
   },
 
   map: {

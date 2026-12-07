@@ -11,6 +11,7 @@ export const it: Strings = {
     vibrate: 'Vibra',
     tune: 'Accorda',
     lab: 'Laboratorio',
+    forest: 'Il mio bosco',
   },
 
   common: {
@@ -248,6 +249,17 @@ export const it: Strings = {
     trend: { efficiency: 'Efficacia', valence: 'Umore', arousal: 'Energia' },
     trendEmpty: 'Posizionati sulla mappa dopo un viaggio per vedere come ti muovono i viaggi.',
     trendAria: (item) => `${item} prima e dopo ogni viaggio`,
+  },
+
+  forest: {
+    title: 'Il mio bosco',
+    empty: 'Il tuo primo viaggio pianta il tuo primo albero.',
+    count: (n) => `${n} ${n === 1 ? 'pianta' : 'piante'}`,
+    hint: 'Trascina per girare, pizzica per avvicinarti, tocca una pianta.',
+    unavailable: 'Questo dispositivo non può disegnare il bosco in 3D.',
+    close: 'Chiudi',
+    result: (pct) => `${pct}% del percorso`,
+    noResult: 'Nessuna verifica',
   },
 
   map: {

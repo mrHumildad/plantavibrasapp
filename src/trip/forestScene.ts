@@ -75,15 +75,24 @@ export interface ForestScene {
 
 /** The forest's fixed motion and budgets. */
 const FOREST = {
-  /** Sway at a plant's top (scene units), and its speed. */
-  sway: 0.025,
+  /** Each plant drawn this much larger than in the trip (a trip plant is ~0.5 tall). */
+  plantScale: 1.8,
+  /** Bark a little thicker, to read from a distance. */
+  barkScale: 1.4,
+  /** Sway per (height in scene units)², and its speed. */
+  sway: 0.012,
   swayHz: 0.09,
   /** Camera turns per second when nobody is touching it. */
   orbitHz: 0.006,
   /** Leaves at most per plant, and per branch. */
   leavesPerPlant: 60,
-  leavesPerBranch: 3,
+  leavesPerBranch: 5,
   flowersPerPlant: 14,
+  /** Leaves and flowers a little larger than in the trip, to read from a distance. */
+  leafScale: 1.35,
+  flowerScale: 1.5,
+  /** Camera height over its distance (lower = more among the plants). */
+  camLift: 0.25,
   petals: 5,
   pollen: 260,
   maxFps: 30,
@@ -149,7 +158,11 @@ function buildForest(plants: ForestScenePlant[]): Built {
     visible(from.set(p.from), ink)
     visible(to.set(p.to), ink)
     visible(to2.set(p.to2), ink)
-    place.makeRotationY(rng() * Math.PI * 2).setPosition(p.x, 0, p.z)
+    place.compose(
+      new THREE.Vector3(p.x, 0, p.z),
+      new THREE.Quaternion().setFromAxisAngle(UP, rng() * Math.PI * 2),
+      new THREE.Vector3(FOREST.plantScale, FOREST.plantScale, FOREST.plantScale),
+    )
 
     // Branches: the grown plant, with only the branches the trip's sound let in.
     const frames: Frame[] = plan.map(newFrame)
@@ -168,7 +181,7 @@ function buildForest(plants: ForestScenePlant[]): Built {
     for (const b of plan) {
       const fr = frames[b.id]
       if (!fr.live) continue
-      const r0 = branchRadius(b)
+      const r0 = branchRadius(b) * FOREST.barkScale
       const tipFrac = tipFraction(b, p.form)
       along(fr, 0, pa, tmp)
       for (let j = 0; j < STEPS; j++) {
@@ -196,7 +209,7 @@ function buildForest(plants: ForestScenePlant[]): Built {
           dummy.rotateY(rng() * Math.PI * 2)
           dummy.rotateZ(0.55)
           dummy.rotateX(0.5)
-          const s = 0.03 * (0.7 + 0.5 * rng()) * p.leafSize
+          const s = 0.03 * FOREST.leafScale * (0.7 + 0.5 * rng()) * p.leafSize
           if (p.form.leaf === 'long') dummy.scale.set(s * 3.4, s * 0.6, 1)
           else if (p.form.leaf === 'needle') dummy.scale.set(s * 2, s * 0.18, 1)
           else dummy.scale.set(s * 1.7, s, 1)
@@ -216,7 +229,7 @@ function buildForest(plants: ForestScenePlant[]): Built {
         if (flowers >= FOREST.flowersPerPlant) break
         if (!frames[b.id].live || hasChild[b.id]) continue
         along(frames[b.id], 1, pa, pd)
-        const r = 0.05 * open
+        const r = 0.05 * FOREST.flowerScale * open
         const turn = (b.id * 1.7) % (Math.PI * 2)
         for (let k = 0; k < FOREST.petals; k++) {
           dummy.position.copy(pa)
@@ -235,8 +248,9 @@ function buildForest(plants: ForestScenePlant[]): Built {
         flowers++
       }
     }
-    out.mids.push(new THREE.Vector3(p.x, top * 0.5, p.z))
-    if (top > out.tallest) out.tallest = top
+    const height = top * FOREST.plantScale
+    out.mids.push(new THREE.Vector3(p.x, height * 0.5, p.z))
+    if (height > out.tallest) out.tallest = height
   }
   return out
 }
@@ -347,9 +361,9 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
 
   // Camera: orbit (auto, or dragged), zoom between a close look and the whole forest.
   const far = Math.max(2.2, radius * 2.1 + built.tallest)
-  const near = Math.max(1.1, built.tallest * 1.6)
+  const near = Math.max(0.9, built.tallest * 1.2)
   let orbit = 0.6
-  let dist = Math.min(far, Math.max(near, radius * 1.6 + 1))
+  let dist = Math.min(far, Math.max(near, radius * 0.5 + 1.2))
   let lastTouch = -Infinity
   let time = 0
   let rise = 0
@@ -446,7 +460,7 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
     }
     ;(pollenGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true
     const lookY = built.tallest * 0.45
-    camera.position.set(Math.cos(orbit) * dist, lookY + dist * 0.42, Math.sin(orbit) * dist)
+    camera.position.set(Math.cos(orbit) * dist, lookY + dist * FOREST.camLift, Math.sin(orbit) * dist)
     camera.lookAt(0, lookY, 0)
     renderer.render(scene, camera)
   }
