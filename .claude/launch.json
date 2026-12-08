@@ -27,6 +27,29 @@
         "--bypass-lock"
       ],
       "port": 5174
+    },
+    {
+      "name": "performance",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "perf:dev",
+        "--",
+        "--port",
+        "5180",
+        "--strictPort"
+      ],
+      "port": 5180
+    },
+    {
+      "name": "performance-pages",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "PERF_BASE=/plantavibrasapp/ npx vite preview --config performance/vite.config.ts --port 5181 --strictPort"
+      ],
+      "port": 5181,
+      "url": "http://localhost:5181"
     }
   ]
 }
