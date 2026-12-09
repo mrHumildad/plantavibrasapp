@@ -9,11 +9,11 @@ export const FOREST_GROWTH = {
   /** Size × the trip's own size: from `sizeMin` (a 0-minute plant) toward `sizeMax`, saturating. */
   sizeMin: 0.7,
   sizeMax: 1.5,
-  /** Minutes of age for 63 % of the way to sizeMax. */
-  sizeTau: 45,
+  /** Minutes of age for 63 % of the way to sizeMax (20: a 20-minute trip visibly grows the wood). */
+  sizeTau: 20,
   /** Extra branch levels: up to this many (floor of it × the saturation), slower than size. */
   extraLevelsMax: 2.4,
-  levelsTau: 70,
+  levelsTau: 40,
   /** Kinds that can add levels without moving their old branches (others only grow in size). */
   levelKinds: ['tree', 'weeping', 'grass', 'vine'] as readonly string[],
   /** The entrance, seconds: the new plant rises and glows, then the others grow. */

@@ -193,7 +193,7 @@ gl_Position = projectionMatrix * mvPosition;`,
       'uniform vec3 uGlowColor;\nvarying float vGlow;\n' +
       shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow * 0.6 * uGlowColor;',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow * 0.45 * uGlowColor;',
       )
   }
 }
@@ -573,10 +573,15 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
   const near = Math.max(0.9, built.tallest * 1.2)
   // The entrance starts facing the newest plant (it stands on the forest's edge).
   const newest = plants.find((p) => p.anim?.kind === 'new')
-  const facing = newest && !options.reducedMotion
-  let orbit = facing ? Math.atan2(newest.z, newest.x) : 0.6
-  // Close enough to see it rise, with the wood behind it.
-  let dist = facing ? Math.min(far, Math.hypot(newest.x, newest.z) + 1.3) : Math.min(far, Math.max(near, radius * 0.5 + 1.2))
+  const facing = Boolean(newest) && !options.reducedMotion
+  // Seen from outside the forest, looking in past the new plant (the wood behind it).
+  let orbit = newest && facing ? Math.atan2(newest.z, newest.x) : 0.6
+  let dist = Math.min(far, Math.max(near, radius * 0.5 + 1.2))
+  // After the entrance the camera stays outside the new plant, so it ends in view, the wood behind it.
+  if (newest && facing) dist = Math.min(far, Math.max(dist, Math.hypot(newest.x, newest.z) + 2.2))
+  // The entrance camera: framed on the new plant, then easing back to the whole wood while it grows.
+  const newMid = newest ? built.mids[plants.indexOf(newest)] : undefined
+  const focus = new THREE.Vector3()
   let lastTouch = -Infinity
   let time = 0
   let rise = 0
@@ -713,8 +718,14 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
     rim.position.set(-Math.cos(orbit) * 6, built.tallest + 1.5, -Math.sin(orbit) * 6)
 
     const lookY = built.tallest * 0.45
-    camera.position.set(Math.cos(orbit) * dist, lookY + dist * FOREST.camLift, Math.sin(orbit) * dist)
-    camera.lookAt(0, lookY, 0)
+    // 1 while the new plant rises, easing to 0 (the whole forest) as the others grow.
+    const t = wind.uGrowT.value
+    // It never goes below 0.35 after an entrance: the new plant stays in the picture, the wood behind it.
+    const w = facing && newMid ? Math.max(0.35, 1 - THREE.MathUtils.smoothstep(t, G.othersGrow[0], G.othersGrow[1])) : 0
+    const d = w > 0 ? THREE.MathUtils.lerp(dist, Math.max(0.9, (newMid?.y ?? 0.4) * 4 + 0.8), w) : dist
+    focus.set((newMid?.x ?? 0) * w, THREE.MathUtils.lerp(lookY, newMid?.y ?? lookY, w), (newMid?.z ?? 0) * w)
+    camera.position.set(focus.x + Math.cos(orbit) * d, focus.y + d * FOREST.camLift, focus.z + Math.sin(orbit) * d)
+    camera.lookAt(focus)
     renderer.render(scene, camera)
   }
 

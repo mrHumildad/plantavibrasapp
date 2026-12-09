@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { DEBUG_TOOLS } from '../debugTools'
 import type { TripRecording } from '../trip/tripShape'
 import { USER_GAIN_MAX_DB, USER_GAIN_MIN_DB } from '../audio/limits'
 import { effectiveBeatHz, effectiveCarrierHz } from '../audio/tone'
@@ -123,6 +124,8 @@ export function ListenScreen({
   })
   // The trip writes its plant: count the pad's notes as they sound.
   const notesRef = useRef(0)
+  /** Debug "Finish trip": save it as played to the end. */
+  const finishedRef = useRef(false)
   const subscribeNotes = core.subscribeNotes
   useEffect(() => subscribeNotes(() => void (notesRef.current += 1)), [subscribeNotes])
   const elapsedRef = useRef(0)
@@ -134,9 +137,11 @@ export function ListenScreen({
     reportedEnd.current = true
     const last = scapeRef.current
     const seconds = Math.max(1, elapsedRef.current)
+    const finished = finishedRef.current
     onSessionEnd?.(last ? visualFromScape(last) : null, {
-      played: Math.min(1, seconds / Math.max(60, plan.minutes * 60)),
-      notesPerMin: Math.min(1000, (notesRef.current * 60) / seconds),
+      played: finished ? 1 : Math.min(1, seconds / Math.max(60, plan.minutes * 60)),
+      // A debug finish after a few seconds has too few notes to count: a usual rate.
+      notesPerMin: finished && seconds < 30 ? 12 : Math.min(1000, (notesRef.current * 60) / seconds),
     })
   }, [ended, onSessionEnd, plan.minutes])
   const route = plan.route
@@ -294,6 +299,19 @@ export function ListenScreen({
               <button type="button" className="pv-quiet" onClick={onHome}>
                 {t.common.home}
               </button>
+              {/* Debug builds only (English, dev text): end now, saved as a full-length trip. */}
+              {DEBUG_TOOLS && !ended && (
+                <button
+                  type="button"
+                  className="pv-quiet listen-debug-finish"
+                  onClick={() => {
+                    finishedRef.current = true
+                    core.finishNow()
+                  }}
+                >
+                  Finish trip
+                </button>
+              )}
             </div>
           </>
         )}

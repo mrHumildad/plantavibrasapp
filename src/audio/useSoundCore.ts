@@ -58,6 +58,8 @@ export interface SoundCore {
   setUserGain(db: number): void
   setTone(tone: Tone): void
   endSession(): void
+  /** Debug builds: end within a second, started or not (the trip is then saved as complete). */
+  finishNow(): void
 }
 
 const POLL_MS = 250
@@ -347,6 +349,12 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
     applySnapshot(clock.snapshot())
   }
 
+  function finishNow() {
+    if (clock.snapshot().state === 'idle') clock.start()
+    clock.setDuration(clock.snapshot().elapsedSeconds + 1)
+    applySnapshot(clock.snapshot())
+  }
+
   return {
     playing,
     listenMode,
@@ -376,5 +384,6 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
     setUserGain,
     setTone,
     endSession,
+    finishNow,
   }
 }
