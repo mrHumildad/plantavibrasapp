@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { detectHeadphones, detectionFrom, mustStopBinaural, skipCheck } from './headphoneDetect'
+import { detectHeadphones, detectionFrom, modeFor } from './headphoneDetect'
 
 describe('native headphone detection', () => {
   it('reads the native answer, and anything odd as unknown', () => {
@@ -10,21 +10,14 @@ describe('native headphone detection', () => {
     expect(detectionFrom(null)).toEqual({ status: 'unknown' })
   })
 
-  it('skips the left/right check only for binaural with headphones detected', () => {
-    expect(skipCheck({ status: 'connected', kind: 'usb' }, false)).toBe(true)
-    expect(skipCheck({ status: 'connected', kind: 'usb' }, true)).toBe(false)
-    expect(skipCheck({ status: 'none' }, false)).toBe(false)
-    expect(skipCheck({ status: 'unknown' }, false)).toBe(false)
+  it('plays binaural only with headphones detected', () => {
+    expect(modeFor({ status: 'connected', kind: 'wired' })).toBe('binaural')
+    expect(modeFor({ status: 'connected', kind: 'bluetooth' })).toBe('binaural')
+    expect(modeFor({ status: 'none' })).toBe('monaural')
+    expect(modeFor({ status: 'unknown' })).toBe('monaural')
   })
 
-  it('stops binaural when the headphones go away, and nothing else', () => {
-    expect(mustStopBinaural('binaural', { status: 'none' })).toBe(true)
-    expect(mustStopBinaural('binaural', { status: 'unknown' })).toBe(false)
-    expect(mustStopBinaural('monaural', { status: 'none' })).toBe(false)
-    expect(mustStopBinaural(null, { status: 'none' })).toBe(false)
-  })
-
-  it('is unknown on the web, so the check runs as before', async () => {
+  it('is unknown on the web, so the web plays monaural', async () => {
     expect(await detectHeadphones()).toEqual({ status: 'unknown' })
   })
 })

@@ -138,9 +138,6 @@ export const es: Strings = {
     soundLab: 'Laboratorio de sonido',
     eyesClosed: 'Mucha pantalla hoy: prueba este viaje con los ojos cerrados.',
     again: 'Volver a afinar',
-    binaural: 'Pulsos binaurales',
-    binauralOn: 'Sí',
-    binauralOff: 'No',
     pickGoal: '¿A dónde quieres ir?',
     goalTouch: 'Toca el mapa donde quieres llegar. Arrastra para ajustar.',
     pickWhich: 'Qué punto colocar',
@@ -175,23 +172,6 @@ export const es: Strings = {
     },
   },
 
-  headphones: {
-    check: (round, of) => `Prueba ${round} de ${of}`,
-    listen: 'Escucha…',
-    whichEar: '¿Qué oído?',
-    left: 'Izquierdo',
-    right: 'Derecho',
-    cantTell: 'No lo sé',
-    notConfirmed: 'No confirmado',
-    on: '¿Llevas los auriculares puestos?',
-    failedText: 'No hemos podido confirmar unos auriculares estéreo. Comprueba que estén bien puestos o usa el altavoz.',
-    intro: 'Sonará un tono corto en un oído, dos veces. Dinos en cuál.',
-    checkBtn: 'Probar auriculares',
-    detected: 'Auriculares detectados.',
-    testAnyway: 'Haz la prueba igualmente',
-    removed: 'Auriculares desconectados: el sonido se ha detenido. Vuelve a ponértelos o usa el altavoz.',
-    useSpeaker: 'Usar el altavoz (pulso monoaural)',
-  },
 
   trip: {
     beat: 'Pulso',

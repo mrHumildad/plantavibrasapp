@@ -167,34 +167,6 @@
 }
 
 /* Headphone step */
-.hp {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-6);
-  max-width: 340px;
-}
-
-.hp-title {
-  margin: 0;
-  font: var(--text-title);
-}
-
-.hp-text {
-  margin: 0;
-}
-
-.hp-row {
-  display: flex;
-  gap: var(--space-4);
-}
-
-.hp-ear {
-  min-width: 112px;
-  height: 56px;
-  font: var(--text-heading);
-}
-
 .listen-db {
   min-width: 52px;
   text-align: right;

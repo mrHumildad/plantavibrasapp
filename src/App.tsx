@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { toneForPoint, type AffectPoint } from './audio/tone.ts'
-import { usesHeadphones, withRoute, type CheckInResult, type SessionMinutes } from './checkin/scoring.ts'
+import { withRoute, type CheckInResult, type SessionMinutes } from './checkin/scoring.ts'
 import { loadProfile, saveProfile, heavyScreen, type Profile } from './checkin/profile.ts'
 import { Aura } from './components/Aura.tsx'
 import { Wordmark } from './components/Wordmark.tsx'
@@ -21,7 +21,6 @@ import {
   loadHistory,
   resultOf,
   setEntryMinutes,
-  setEntryListening,
   setLastTripAfter,
   type HistoryEntry,
 } from './history/history.ts'
@@ -138,17 +137,6 @@ export default function App() {
     if (entryId) setHistory((h) => setEntryMinutes(h, entryId, minutes))
   }
 
-  /**
-   * The binaural switch, next to the length: on = headphones (the trip runs the
-   * headphone check first, AS-8), off = speaker (monaural beat).
-   */
-  function pickBinaural(on: boolean) {
-    if (!checkIn) return
-    const listening = on ? 'headphones' : 'speaker'
-    setCheckIn({ ...checkIn, answers: { ...checkIn.answers, listening } })
-    if (entryId) setHistory((h) => setEntryListening(h, entryId, listening))
-  }
-
   /** After a delete, the next Vibrate uses the newest check-in left. */
   function afterDelete(next: HistoryEntry[]) {
     setHistory(next)
@@ -247,7 +235,6 @@ export default function App() {
         plan={{
           tone: toneForPoint(checkIn.start),
           minutes: checkIn.answers.minutes,
-          speakerOnly: !usesHeadphones(checkIn.answers),
           route,
           scapes: scapes ?? buildPersonalScapes(checkIn, profile),
           seed: seedFrom(checkIn.completedAt),
@@ -329,7 +316,6 @@ export default function App() {
           onStart={() => setStage('trip')}
           onRedo={restart}
           onMinutes={pickMinutes}
-          onBinaural={pickBinaural}
           onRoute={pickRoute ? pickedRoute : undefined}
           profile={profile}
           eyesClosed={heavyScreen(profile)}

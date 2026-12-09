@@ -138,9 +138,6 @@ export const it: Strings = {
     soundLab: 'Laboratorio del suono',
     eyesClosed: "Tanto schermo oggi: prova questo viaggio a occhi chiusi.",
     again: 'Accorda di nuovo',
-    binaural: 'Battimenti binaurali',
-    binauralOn: 'Sì',
-    binauralOff: 'No',
     pickGoal: 'Dove vuoi andare?',
     goalTouch: 'Tocca la mappa dove vuoi arrivare. Trascina per regolare.',
     pickWhich: 'Quale punto posizionare',
@@ -175,23 +172,6 @@ export const it: Strings = {
     },
   },
 
-  headphones: {
-    check: (round, of) => `Prova ${round} di ${of}`,
-    listen: 'Ascolta…',
-    whichEar: 'Quale orecchio?',
-    left: 'Sinistro',
-    right: 'Destro',
-    cantTell: 'Non saprei',
-    notConfirmed: 'Non confermato',
-    on: 'Hai le cuffie?',
-    failedText: "Non siamo riusciti a confermare cuffie stereo. Controlla che siano indossate nel verso giusto, o usa l'altoparlante.",
-    intro: 'Un breve tono suona in un orecchio, due volte. Dicci quale.',
-    checkBtn: 'Prova le cuffie',
-    detected: 'Cuffie rilevate.',
-    testAnyway: 'Fai comunque il test',
-    removed: "Cuffie scollegate: il suono si è fermato. Rimettile o usa l'altoparlante.",
-    useSpeaker: "Usa l'altoparlante (battimento monoaurale)",
-  },
 
   trip: {
     beat: 'Battimento',

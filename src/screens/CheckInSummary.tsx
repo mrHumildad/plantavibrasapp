@@ -13,7 +13,6 @@ interface CheckInSummaryProps {
   /** Trip length, picked here right before the trip. */
   onMinutes: (minutes: SessionMinutes) => void
   /** Binaural on (headphones, checked before playing) or off (speaker). */
-  onBinaural: (on: boolean) => void
   profile: Profile | null
   /** Screen-heavy days: suggest closing the eyes. */
   eyesClosed?: boolean
@@ -34,7 +33,7 @@ function n(x: number) {
 }
 
 /** Shows where you are, where you are going, and every collected variable. */
-export function CheckInSummary({ result, onStart, onRedo, onMinutes, onBinaural, profile, eyesClosed, children, onRoute }: CheckInSummaryProps) {
+export function CheckInSummary({ result, onStart, onRedo, onMinutes, profile, eyesClosed, children, onRoute }: CheckInSummaryProps) {
   // Vibrate: the points placed on the map (null until placed) and which one a touch moves.
   const [pickStart, setPickStart] = useState<AffectPoint | null>(null)
   const [pickGoal, setPickGoal] = useState<AffectPoint | null>(null)
@@ -45,7 +44,6 @@ export function CheckInSummary({ result, onStart, onRedo, onMinutes, onBinaural,
   const t = useT()
   const dest = t.dest[destination.id]
   const lengthAt = Math.max(0, SESSION_MINUTE_CHOICES.indexOf(a.minutes))
-  const binaural = a.listening === 'headphones'
 
   const picking = Boolean(onRoute)
   const routed = !picking || (pickStart !== null && pickGoal !== null)
@@ -192,24 +190,6 @@ export function CheckInSummary({ result, onStart, onRedo, onMinutes, onBinaural,
           >
             ›
           </button>
-        </div>
-      </div>
-
-      <div className="toggle summary-length" role="radiogroup" aria-label={t.summary.binaural}>
-        <span className="toggle-label">{t.summary.binaural}</span>
-        <div className="toggle-row">
-          {([true, false] as const).map((on) => (
-            <button
-              key={String(on)}
-              type="button"
-              role="radio"
-              aria-checked={binaural === on}
-              className={`pv-quiet${binaural === on ? ' is-on' : ''}`}
-              onClick={() => onBinaural(on)}
-            >
-              {on ? t.summary.binauralOn : t.summary.binauralOff}
-            </button>
-          ))}
         </div>
       </div>
 

@@ -10,18 +10,17 @@
  *
  * New layers (pad, rain, …) join the master input, i.e. before the high-pass.
  * The master bus is persistent, so mute and user gain hold across stop/start
- * and apply to everything, the headphone test tones included.
+ * and apply to everything.
  *
  * Lessons applied: each chain is retired with its own timer (chainRegistry);
- * no AudioContext exists until a user gesture calls start or playTestTone
+ * no AudioContext exists until a user gesture calls start
  * (AS-11); hiding the app fades within 300 ms and suspends, never resuming on
- * its own (AS-7); binaural refuses to start without a same-session headphone
- * pass (AS-8); automatic tone writes go through the slew limiter (AS-4).
+ * its own (AS-7); binaural refuses to start unless headphones were detected
+ * this session (AS-8, native detection since 9 Dec 2026); automatic tone writes go through the slew limiter (AS-4).
  */
 
 import { createChainRegistry, type Scheduler } from './chainRegistry'
 import { createTelemetryLimiter, GAIN_DB_PER_250MS, type ToneStep } from './dsp/slew'
-import type { Ear } from './headphoneTest'
 import {
   BINAURAL_TRIM,
   clamp,
@@ -42,13 +41,6 @@ import { clampTone, effectiveBeatHz, effectiveCarrierHz, type PlaybackMode, type
 
 const PROCESSOR_NAME = 'binaural-processor'
 const WORKLET_PATH = 'audio/binaural-processor.js'
-
-/** Headphone test tone: clearly audible, short, soft edges. */
-const TEST_TONE_HZ = 660
-const TEST_TONE_SECONDS = 0.6
-const TEST_TONE_RAMP_SECONDS = 0.04
-/** Pre-programme level; the master programme gain and user gain still apply. */
-const TEST_TONE_LEVEL = 1
 
 interface Chain {
   worklet: AudioWorkletNode
@@ -87,11 +79,9 @@ export interface SoundEngine {
   setAutoTone(tone: Tone, nowMs?: number): ToneStep
   setUserGainDb(db: number): void
   setMuted(muted: boolean): void
-  /** One headphone-test tone in one ear; resolves when it has finished. */
-  playTestTone(ear: Ear): Promise<void>
   /** Where texture layers connect (before the master high-pass). Null before the first gesture. */
   layerOutput(): { context: AudioContext; node: AudioNode } | null
-  /** Only the headphone test may call this. In memory only (AS-8). */
+  /** Only native headphone detection may call this. In memory only (AS-8). */
   setHeadphonesVerified(verified: boolean): void
   dispose(): Promise<void>
 }
@@ -120,7 +110,6 @@ export function createSoundEngine(options: EngineOptions = {}): SoundEngine {
   let starting: Promise<void> | null = null
   let suspendTimer: ReturnType<typeof setTimeout> | null = null
   let disposed = false
-  const testSources = new Set<OscillatorNode>()
 
   const chains = createChainRegistry<Chain>({
     scheduler: options.scheduler,
@@ -260,7 +249,7 @@ export function createSoundEngine(options: EngineOptions = {}): SoundEngine {
 
   async function start(nextMode: PlaybackMode, nextTone: Tone = tone) {
     if (nextMode === 'binaural' && !headphonesVerified) {
-      throw new Error('Binaural playback needs a passed headphone check in this session.')
+      throw new Error('Binaural playback needs headphones detected in this session.')
     }
     if (starting) return starting
     starting = doStart(nextMode, nextTone).finally(() => {
@@ -297,13 +286,6 @@ export function createSoundEngine(options: EngineOptions = {}): SoundEngine {
     if (!ctx) return
     const fade = STOP_FADE_SECONDS
     stop(fade)
-    for (const source of testSources) {
-      try {
-        source.stop()
-      } catch {
-        // already stopped
-      }
-    }
     if (suspendTimer) clearTimeout(suspendTimer)
     suspendTimer = setTimeout(() => {
       suspendTimer = null
@@ -351,54 +333,10 @@ export function createSoundEngine(options: EngineOptions = {}): SoundEngine {
     param.linearRampToValueAtTime(muted ? 0 : 1, t + MUTE_FADE_SECONDS)
   }
 
-  async function playTestTone(ear: Ear): Promise<void> {
-    const ctx = ensureContext()
-    await resume(ctx)
-    if (!master) return
-    if (chains.active) stop()
-
-    const osc = ctx.createOscillator()
-    const env = ctx.createGain()
-    const pan = ctx.createStereoPanner()
-    osc.frequency.value = TEST_TONE_HZ
-    pan.pan.value = ear === 'left' ? -1 : 1
-
-    const t = ctx.currentTime + 0.05
-    env.gain.setValueAtTime(0, t)
-    env.gain.linearRampToValueAtTime(TEST_TONE_LEVEL, t + TEST_TONE_RAMP_SECONDS)
-    env.gain.setValueAtTime(TEST_TONE_LEVEL, t + TEST_TONE_SECONDS - TEST_TONE_RAMP_SECONDS)
-    env.gain.linearRampToValueAtTime(0, t + TEST_TONE_SECONDS)
-
-    osc.connect(env)
-    env.connect(pan)
-    pan.connect(master.input)
-    testSources.add(osc)
-
-    await new Promise<void>((resolve) => {
-      osc.onended = () => {
-        testSources.delete(osc)
-        osc.disconnect()
-        env.disconnect()
-        pan.disconnect()
-        resolve()
-      }
-      osc.start(t)
-      osc.stop(t + TEST_TONE_SECONDS + 0.02)
-    })
-  }
-
   async function dispose() {
     disposed = true
     if (suspendTimer) clearTimeout(suspendTimer)
     suspendTimer = null
-    for (const source of testSources) {
-      try {
-        source.stop()
-      } catch {
-        // already stopped
-      }
-    }
-    testSources.clear()
     chains.releaseAll()
     mode = null
     headphonesVerified = false
@@ -438,7 +376,6 @@ export function createSoundEngine(options: EngineOptions = {}): SoundEngine {
     setAutoTone,
     setUserGainDb,
     setMuted,
-    playTestTone,
     layerOutput() {
       return context && master ? { context, node: master.layers } : null
     },

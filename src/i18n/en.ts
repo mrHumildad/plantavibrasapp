@@ -150,9 +150,6 @@ export const en = {
     soundLab: 'Sound lab',
     eyesClosed: 'A lot of screen today: try this trip with your eyes closed.',
     again: 'Check in again',
-    binaural: 'Binaural beats',
-    binauralOn: 'On',
-    binauralOff: 'Off',
     pickGoal: 'Where do you want to go?',
     goalTouch: 'Touch the map where you want to arrive. Drag to adjust.',
     pickWhich: 'Which point to place',
@@ -187,23 +184,6 @@ export const en = {
     },
   },
 
-  headphones: {
-    check: (round: number, of: number) => `Check ${round} of ${of}`,
-    listen: 'Listen…',
-    whichEar: 'Which ear?',
-    left: 'Left',
-    right: 'Right',
-    cantTell: "I can't tell",
-    notConfirmed: 'Not confirmed',
-    on: 'Headphones on?',
-    failedText: "We couldn't confirm stereo headphones. Check they're on the right way, or use the speaker.",
-    intro: 'A short tone plays in one ear, twice. Tell us which.',
-    checkBtn: 'Check headphones',
-    detected: 'Headphones detected.',
-    testAnyway: 'Test them anyway',
-    removed: 'Headphones disconnected: the sound has stopped. Put them back on, or use the speaker.',
-    useSpeaker: 'Use the speaker (monaural beat)',
-  },
 
   trip: {
     beat: 'Beat',

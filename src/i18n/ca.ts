@@ -138,9 +138,6 @@ export const ca: Strings = {
     soundLab: 'Laboratori de so',
     eyesClosed: 'Molta pantalla avui: prova aquest viatge amb els ulls tancats.',
     again: 'Torna a afinar',
-    binaural: 'Polsos binaurals',
-    binauralOn: 'Sí',
-    binauralOff: 'No',
     pickGoal: 'On vols anar?',
     goalTouch: 'Toca el mapa on vols arribar. Arrossega per ajustar.',
     pickWhich: 'Quin punt col·locar',
@@ -175,23 +172,6 @@ export const ca: Strings = {
     },
   },
 
-  headphones: {
-    check: (round, of) => `Prova ${round} de ${of}`,
-    listen: 'Escolta…',
-    whichEar: 'Quina orella?',
-    left: 'Esquerra',
-    right: 'Dreta',
-    cantTell: 'No ho sé dir',
-    notConfirmed: 'No confirmat',
-    on: 'Tens els auriculars posats?',
-    failedText: "No hem pogut confirmar uns auriculars estèreo. Comprova que estiguin ben posats o fes servir l'altaveu.",
-    intro: 'Sonarà un to curt en una orella, dues vegades. Digues-nos quina.',
-    checkBtn: 'Prova els auriculars',
-    detected: 'Auriculars detectats.',
-    testAnyway: 'Fes la prova igualment',
-    removed: "Auriculars desconnectats: el so s'ha aturat. Torna-te'ls a posar o fes servir l'altaveu.",
-    useSpeaker: "Fes servir l'altaveu (batec monoaural)",
-  },
 
   trip: {
     beat: 'Batec',

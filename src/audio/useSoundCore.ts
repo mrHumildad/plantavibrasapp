@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createSoundEngine, type SoundEngine } from './engine'
-import {
-  answer as answerTest,
-  cannotTell,
-  makePlan,
-  startTest,
-  toneFinished,
-  type Ear,
-  type HeadphoneTestState,
-} from './headphoneTest'
 import { DEFAULT_TONE } from './limits'
 import { toneForPoint, type PlaybackMode, type Tone } from './tone'
 import { ease, positionAt, type TripPlan, type TripPosition } from '../trip/tripPlan'
@@ -24,9 +15,8 @@ import {
 
 export interface SoundCore {
   playing: boolean
-  /** Chosen playback mode for this session; null until the headphone step. */
+  /** Playback mode, set automatically from the output (headphones → binaural); null until known. */
   listenMode: PlaybackMode | null
-  headphone: HeadphoneTestState
   muted: boolean
   userGainDb: number
   tone: Tone
@@ -57,13 +47,11 @@ export interface SoundCore {
   subscribeNotes(listener: (e: NoteEvent) => void): () => void
   notice: string | null
   error: string | null
-  runHeadphoneTest(): Promise<void>
-  answerHeadphone(heard: Ear | 'unsure'): Promise<void>
-  chooseMonaural(): void
-  /** Android reported headphones: the left/right check counts as passed for this session. */
-  acceptDetectedHeadphones(): void
-  /** The headphones went away: stop, forget the check, back to the headphone step. */
-  headphonesRemoved(): void
+  /**
+   * The output now: headphones (detected natively) → binaural, otherwise the
+   * monaural beat. Switches live while playing (the old chain fades out).
+   */
+  setHeadphones(connected: boolean): void
   play(): Promise<void>
   pause(): void
   toggleMute(): void
@@ -84,8 +72,6 @@ export interface SoundPlan {
   tone: Tone
   /** Selected session length; the clock still stops at 60 minutes. */
   minutes: number
-  /** No headphones: skip the check and use the speaker (monaural) beat. */
-  speakerOnly: boolean
   /** The iso trip; the tone follows it, slew-limited (AS-4). */
   route?: TripPlan
   /** lalluvia-style sounds to travel between (pad + rain). */
@@ -104,9 +90,7 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
   )
 
   const [playing, setPlaying] = useState(false)
-  const [listenMode, setListenMode] = useState<PlaybackMode | null>(plan?.speakerOnly ? 'monaural' : null)
-  const [headphone, setHeadphone] = useState<HeadphoneTestState>({ status: 'idle' })
-  const headphoneRef = useRef(headphone)
+  const [listenMode, setListenMode] = useState<PlaybackMode | null>(null)
   const [muted, setMuted] = useState(false)
   const [userGainDb, setUserGainDb] = useState(initialGainDb)
   const [tone, setToneState] = useState<Tone>(() => ({ ...(plan?.tone ?? DEFAULT_TONE) }))
@@ -144,11 +128,6 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
       engineRef.current = created
     }
     return engineRef.current
-  }
-
-  function updateHeadphone(next: HeadphoneTestState) {
-    headphoneRef.current = next
-    setHeadphone(next)
   }
 
   // Dispose on unmount. The engine itself is created lazily, on first gesture.
@@ -238,64 +217,20 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [])
 
-  async function playRound(state: HeadphoneTestState) {
-    if (state.status !== 'playing') return
-    try {
-      await engine().playTestTone(state.ear)
-      updateHeadphone(toneFinished(headphoneRef.current))
-    } catch (cause) {
-      updateHeadphone({ status: 'idle' })
-      setError(cause instanceof Error ? cause.message : 'Could not play the test tone.')
+  function setHeadphones(connected: boolean) {
+    const next: PlaybackMode = connected ? 'binaural' : 'monaural'
+    const current = engineRef.current
+    if (current?.playing && current.mode !== next) {
+      // Leaving binaural: drop the permission first, so binaural never reaches the speaker.
+      current.setHeadphonesVerified(connected)
+      void current.start(next).catch((cause) => {
+        setPlaying(false)
+        setError(cause instanceof Error ? cause.message : 'Could not switch the sound.')
+      })
+    } else {
+      engine().setHeadphonesVerified(connected)
     }
-  }
-
-  async function runHeadphoneTest() {
-    if (headphoneRef.current.status === 'playing') return
-    setError(null)
-    if (engineRef.current?.playing) {
-      engineRef.current.stop()
-      setPlaying(false)
-    }
-    engine().setHeadphonesVerified(false)
-    setListenMode(null)
-    const first = startTest(makePlan())
-    updateHeadphone(first)
-    await playRound(first)
-  }
-
-  async function answerHeadphone(heard: Ear | 'unsure') {
-    const current = headphoneRef.current
-    const next = heard === 'unsure' ? cannotTell(current) : answerTest(current, heard)
-    updateHeadphone(next)
-    if (next.status === 'passed') {
-      engine().setHeadphonesVerified(true)
-      setListenMode('binaural')
-    } else if (next.status === 'failed') {
-      engine().setHeadphonesVerified(false)
-    } else if (next.status === 'playing') {
-      await playRound(next)
-    }
-  }
-
-  function acceptDetectedHeadphones() {
-    engine().setHeadphonesVerified(true)
-    updateHeadphone({ status: 'passed' })
-    setListenMode('binaural')
-  }
-
-  function headphonesRemoved() {
-    if (engineRef.current?.playing) {
-      engineRef.current.stop()
-      setPlaying(false)
-    }
-    engine().setHeadphonesVerified(false)
-    updateHeadphone({ status: 'idle' })
-    setListenMode(null)
-  }
-
-  function chooseMonaural() {
-    engine().setHeadphonesVerified(false)
-    setListenMode('monaural')
+    setListenMode(next)
   }
 
   async function play() {
@@ -415,7 +350,6 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
   return {
     playing,
     listenMode,
-    headphone,
     muted,
     userGainDb,
     tone,
@@ -435,11 +369,7 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
     subscribeNotes,
     notice,
     error,
-    runHeadphoneTest,
-    answerHeadphone,
-    chooseMonaural,
-    acceptDetectedHeadphones,
-    headphonesRemoved,
+    setHeadphones,
     play,
     pause,
     toggleMute,

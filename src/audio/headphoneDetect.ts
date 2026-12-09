@@ -1,12 +1,12 @@
 /**
- * Native headphone detection (Android app only, owner's decision 9 Dec 2026):
- * when Android reports stereo headphones as the output (wired, USB or
- * Bluetooth), the left/right check (AS-8) is skipped and counts as passed
- * for this session. On the web, or if the plugin fails, detection is
- * 'unknown' and the two-tap check runs as before.
+ * Native headphone detection decides the playback mode, with no UI (owner's
+ * decision, 9 Dec 2026, replacing the AS-8 left/right check): when Android
+ * reports stereo headphones as the output (wired, USB or Bluetooth), the trip
+ * plays binaural; otherwise the monaural beat. On the web, or if the plugin
+ * fails, detection is 'unknown' → monaural, so binaural never reaches a speaker.
  *
  * Known gap: a single earbud or a mono Bluetooth device reports the same as
- * a pair; "Test anyway" stays one tap away.
+ * a pair.
  *
  * The decisions are pure (tested); the plugin call is a thin wrapper.
  */
@@ -38,15 +38,8 @@ export function detectionFrom(s: unknown): Detection {
   return { status: 'unknown' }
 }
 
-/** Skip the left/right check: only when binaural was asked for and headphones are detected. */
-export const skipCheck = (detection: Detection, speakerOnly: boolean) => !speakerOnly && detection.status === 'connected'
-
-/**
- * Headphones went away (unplugged, Bluetooth off) while binaural is set: stop
- * the sound and go back to the headphone step, so binaural never plays on the
- * phone speaker.
- */
-export const mustStopBinaural = (mode: PlaybackMode | null, detection: Detection) => mode === 'binaural' && detection.status === 'none'
+/** Headphones detected → binaural; none, or unknown (web, plugin error) → the monaural beat. */
+export const modeFor = (detection: Detection): PlaybackMode => (detection.status === 'connected' ? 'binaural' : 'monaural')
 
 export async function detectHeadphones(): Promise<Detection> {
   if (!Capacitor.isNativePlatform()) return { status: 'unknown' }
