@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import type { Quadrant } from '../checkin/scoring'
 import type { ForestPlant } from '../forest/forest'
 import { createForestScene, type ForestScenePlant } from '../trip/forestScene'
-import { forestLayout, formAtAge, sizeAt } from '../forest/growth'
+import { forestLayout, formAtAge } from '../forest/growth'
+import { bushSizeAt, groundSizeAt, isTreeAt, treeFate, treeForm, treeSizeAt } from '../forest/trees'
 
 interface ForestCanvasProps {
   plants: ForestPlant[]
@@ -45,25 +46,29 @@ export function ForestCanvas({ plants, onPick, onUnavailable, entrance }: Forest
     if (!canvas) return
     const ink = token('--ink', '#f0f4ed')
     // The wood grows with every trip (growth.ts): size and branch levels from each plant's age.
-    const sizes = plants.map((p) => sizeAt(p.age))
-    const layout = forestLayout(sizes, SPACING)
     const last = plants.length - 1
+    // Some plants become trees with age (trees.ts): the bush stops growing and stays as undergrowth.
+    const fates = plants.map((p) => treeFate(p.seed, p.form.kind, p.destination))
+    const layout = forestLayout(plants.map((p, i) => groundSizeAt(fates[i], p.age)), SPACING)
+    const bushSizes = plants.map((p, i) => bushSizeAt(fates[i], p.age))
+    // Under a tree the bush stops at the age it turned (no new levels either).
+    const bushAge = (i: number, age: number) => Math.min(age, fates[i]?.at ?? Infinity)
     const drawn: ForestScenePlant[] = plants.map((p, i) => {
       const spot = layout.spots[i]
       const anim: ForestScenePlant['anim'] = !entrance
         ? undefined
         : i === last
           ? { kind: 'new' }
-          : { kind: 'grow', scale0: sizeAt(p.prevAge) / sizes[i], prevForm: formAtAge(p.form, p.prevAge) }
+          : { kind: 'grow', scale0: bushSizeAt(fates[i], p.prevAge) / bushSizes[i], prevForm: formAtAge(p.form, bushAge(i, p.prevAge)) }
       return {
         anim,
-        form: formAtAge(p.form, p.age),
+        form: formAtAge(p.form, bushAge(i, p.age)),
         seed: p.seed,
         branching: p.look.branching,
         open: p.look.open,
         bloom: p.look.bloom,
         leafSize: p.look.leafSize,
-        scale: p.scale * sizes[i],
+        scale: p.scale * bushSizes[i],
         leafiness: p.leafiness,
         x: spot.x,
         z: spot.z,
@@ -73,6 +78,27 @@ export function ForestCanvas({ plants, onPick, onUnavailable, entrance }: Forest
         ink,
         stars: p.stars,
       }
+    })
+    plants.forEach((p, i) => {
+      const fate = fates[i]
+      if (!fate || !isTreeAt(fate, p.age)) return
+      const size = treeSizeAt(fate, p.age)
+      const was = isTreeAt(fate, p.prevAge) && i !== last
+      const form = treeForm(fate.type, p.form)
+      drawn.push({
+        ...drawn[i],
+        form,
+        tree: fate.type,
+        accent: token('--tense', '#e0566a'),
+        pick: i,
+        seed: (p.seed ^ 0x7ee) >>> 0,
+        // Every branch of a tree shows; leaves by the plant's music, flowers fully open.
+        branching: 1,
+        open: 1,
+        bloom: 1,
+        scale: p.scale * size,
+        anim: !entrance ? undefined : was ? { kind: 'grow', scale0: treeSizeAt(fate, p.prevAge) / size, prevForm: form } : { kind: 'rise' },
+      })
     })
     let forest
     try {

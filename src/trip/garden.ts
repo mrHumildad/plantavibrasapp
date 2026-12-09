@@ -31,11 +31,11 @@ export interface GardenForm {
   curve: number
   /** How much this plant sways in the wind, × the sound's sway. */
   swayScale: number
-  leaf: 'round' | 'long' | 'needle' | 'none'
+  leaf: 'round' | 'long' | 'needle' | 'fan' | 'frond' | 'none'
   /** A climber: grows up a faint vertical line. */
   climb: boolean
-  /** How it grows (plantForm picks it; absent = 'tree'). */
-  kind?: Archetype
+  /** How it grows (plantForm picks it; absent = 'tree'). A TreeType: a plant grown into a tree (src/forest/trees.ts). */
+  kind?: Archetype | TreeType
   /** Flowers and colours (plantForm picks them; absent = the old white five-petal flower). */
   flower?: FlowerStyle
   tint?: PlantTint
@@ -44,6 +44,10 @@ export interface GardenForm {
 /** Growth types beyond the branching tree (owner's request, 9 Dec 2026). */
 export const ARCHETYPES = ['tree', 'weeping', 'rosette', 'fern', 'grass', 'cactus', 'vine'] as const
 export type Archetype = (typeof ARCHETYPES)[number]
+
+/** Trees some plants become with age in My forest (owner's request, 9 Dec 2026). Each its own silhouette. */
+export const TREE_TYPES = ['oak', 'birch', 'ginkgo', 'cherry', 'willow', 'banyan', 'pine', 'cypress', 'conifer', 'palm', 'dragon', 'baobab', 'spirit'] as const
+export type TreeType = (typeof TREE_TYPES)[number]
 
 export interface FlowerStyle {
   /** Petals a flower: 4 … 6. */
@@ -351,7 +355,187 @@ const growVine: Grower = (form, seed) => {
   return branches
 }
 
-const GROWERS: Record<Archetype, Grower> = {
+/* ── Trees: whole-tree silhouettes, every branch always shown (rank 0) ── */
+
+const TAU = Math.PI * 2
+const jit = (rng: () => number, a: number) => a * (0.85 + 0.3 * rng())
+
+interface Fork {
+  n: number
+  angle: number
+  decay: number
+  curve?: number
+  /** Where along the parent: from … 1. */
+  from?: number
+  widthK?: number
+}
+
+/** Branch `p` into `levels` more levels of `n` forks each (levels' own n where given). */
+function forks(branches: Branch[], p: Branch, levels: Fork[], rng: () => number) {
+  const [f, ...rest] = levels
+  if (!f) return
+  for (let k = 0; k < f.n; k++) {
+    const c = sprout(branches, p, {
+      angle: jit(rng, f.angle),
+      azimuth: p.azimuth + (k / f.n) * TAU + 2.4 + (rng() - 0.5) * 0.7,
+      length: jit(rng, p.length * f.decay),
+      start: f.from === undefined ? 1 : f.from + (1 - f.from) * rng(),
+      curve: f.curve,
+      widthK: f.widthK,
+      rank: 0,
+    }, rng)
+    if (c) forks(branches, c, rest, rng)
+  }
+}
+
+function treeTrunk(rng: () => number, length: number, width: number, lean = 0.06, curve = 0): Branch {
+  const t = trunkOf({ trunk: 0.5, thickness: width } as GardenForm, rng, length)
+  t.angle = (rng() - 0.5) * 2 * lean
+  t.width = width
+  t.curve = curve
+  return t
+}
+
+/** Limbs off the trunk: `n` of them between start `from` and `to`, at the golden angle (or evenly with `even`). */
+function limbs(branches: Branch[], trunk: Branch, n: number, o: { from: number; to: number; angle: number | ((f: number) => number); length: (f: number) => number; curve?: number; widthK?: number; even?: boolean }, rng: () => number) {
+  const out: Branch[] = []
+  for (let i = 0; i < n; i++) {
+    const f = n === 1 ? 0 : i / (n - 1)
+    const angle = typeof o.angle === 'number' ? jit(rng, o.angle) : o.angle(f)
+    const b = sprout(branches, trunk, {
+      angle,
+      azimuth: trunk.azimuth + (o.even ? (i / n) * TAU : i * GOLDEN) + (rng() - 0.5) * 0.4,
+      length: jit(rng, o.length(f)),
+      start: o.from + (o.to - o.from) * (o.even ? rng() : f),
+      curve: o.curve,
+      widthK: o.widthK,
+      rank: 0,
+    }, rng)
+    if (b) out.push(b)
+  }
+  return out
+}
+
+const TREE_GROWERS: Record<TreeType, (rng: () => number) => Branch[]> = {
+  // Short thick trunk, a few heavy limbs, a wide rounded crown.
+  oak: (rng) => {
+    const t = treeTrunk(rng, 0.38, 17)
+    const b = [t]
+    for (const l of limbs(b, t, 4, { from: 0.55, to: 0.95, angle: 1.0, length: () => 0.42, curve: -0.35, widthK: 0.6, even: true }, rng))
+      forks(b, l, [{ n: 3, angle: 0.7, decay: 0.65, from: 0.5, curve: 0.1 }, { n: 3, angle: 0.7, decay: 0.6, from: 0.5 }], rng)
+    return b
+  },
+  // Slender pale trunk, short ascending side branches all the way up.
+  birch: (rng) => {
+    const t = treeTrunk(rng, 0.95, 8, 0.05, -0.02)
+    const b = [t]
+    for (const l of limbs(b, t, 14, { from: 0.3, to: 0.98, angle: 0.65, length: (f) => 0.2 * (1 - 0.5 * f), curve: 0.25, widthK: 0.35 }, rng))
+      forks(b, l, [{ n: 2, angle: 0.5, decay: 0.6, from: 0.5 }], rng)
+    return b
+  },
+  // Irregular ascending branches with short spurs (fan leaves, autumn gold).
+  ginkgo: (rng) => {
+    const t = treeTrunk(rng, 0.8, 11)
+    const b = [t]
+    for (const l of limbs(b, t, 9, { from: 0.25, to: 0.95, angle: 0.55, length: (f) => 0.3 * (1 - 0.4 * f), curve: -0.1, widthK: 0.45 }, rng))
+      forks(b, l, [{ n: 3, angle: 0.9, decay: 0.3, from: 0.3, widthK: 0.5 }], rng)
+    return b
+  },
+  // A low leaning trunk that opens into wide spreading limbs (blossom).
+  cherry: (rng) => {
+    const t = treeTrunk(rng, 0.32, 13, 0.15)
+    const b = [t]
+    for (const l of limbs(b, t, 3, { from: 0.9, to: 1, angle: 0.9, length: () => 0.4, curve: 0.15, widthK: 0.65, even: true }, rng))
+      forks(b, l, [{ n: 3, angle: 0.75, decay: 0.7, from: 0.6, curve: 0.2 }, { n: 3, angle: 0.75, decay: 0.65, from: 0.6 }], rng)
+    return b
+  },
+  // A giant willow: a stout trunk, upswept limbs, long strands hanging to the ground.
+  willow: (rng) => {
+    const t = treeTrunk(rng, 0.42, 15)
+    const b = [t]
+    for (const l of limbs(b, t, 4, { from: 0.85, to: 1, angle: 0.5, length: () => 0.35, curve: -0.2, widthK: 0.6, even: true }, rng)) {
+      for (let k = 0; k < 6; k++) sprout(b, l, { angle: jit(rng, 0.9), azimuth: l.azimuth + k * 1.05 + rng(), length: jit(rng, 0.75), start: 0.4 + 0.6 * rng(), curve: jit(rng, 1.6), widthK: 0.3, rank: 0 }, rng)
+    }
+    return b
+  },
+  // A broad crown on horizontal limbs, and roots arching down to the ground from the trunk.
+  banyan: (rng) => {
+    const t = treeTrunk(rng, 0.5, 18)
+    const b = [t]
+    for (const l of limbs(b, t, 5, { from: 0.8, to: 1, angle: 1.25, length: () => 0.45, curve: -0.15, widthK: 0.6, even: true }, rng))
+      forks(b, l, [{ n: 2, angle: 0.6, decay: 0.6, from: 0.5 }, { n: 2, angle: 0.6, decay: 0.6, from: 0.5 }], rng)
+    limbs(b, t, 5, { from: 0.65, to: 0.95, angle: 1.2, length: () => 0.72, curve: 2.0, widthK: 0.3, even: true }, rng)
+    return b
+  },
+  // Stone pine: a tall bare trunk, a flat umbrella on top.
+  pine: (rng) => {
+    const t = treeTrunk(rng, 0.85, 12, 0.12, 0.08)
+    const b = [t]
+    for (const l of limbs(b, t, 6, { from: 0.94, to: 1, angle: 1.1, length: () => 0.3, curve: -0.5, widthK: 0.55, even: true }, rng))
+      forks(b, l, [{ n: 3, angle: 0.9, decay: 0.6, from: 0.6, curve: -0.3 }, { n: 3, angle: 0.8, decay: 0.55, from: 0.5 }], rng)
+    return b
+  },
+  // A dark column: many short branches held tight against the trunk.
+  cypress: (rng) => {
+    const t = treeTrunk(rng, 1.05, 9, 0.03)
+    const b = [t]
+    for (const l of limbs(b, t, 26, { from: 0.08, to: 0.98, angle: 0.26, length: (f) => 0.2 * (1 - 0.6 * f) + 0.04, curve: -0.1, widthK: 0.35 }, rng))
+      forks(b, l, [{ n: 2, angle: 0.3, decay: 0.5, from: 0.5 }], rng)
+    return b
+  },
+  // A spire: whorls of drooping branches, longest at the bottom.
+  conifer: (rng) => {
+    const t = treeTrunk(rng, 1.15, 10, 0.03)
+    const b = [t]
+    const tiers = 7
+    for (let k = 0; k < tiers; k++) {
+      const f = k / tiers
+      for (const l of limbs(b, t, 5, { from: 0.18 + 0.8 * f, to: 0.2 + 0.8 * f, angle: 1.75, length: () => 0.42 * (1 - 0.85 * f) + 0.05, curve: -0.35, widthK: 0.4, even: true }, rng))
+        forks(b, l, [{ n: 2, angle: 0.7, decay: 0.45, from: 0.5 }], rng)
+    }
+    return b
+  },
+  // A tall bending stem and a crown of arching fronds.
+  palm: (rng) => {
+    const t = treeTrunk(rng, 1.0, 9, 0.2, -0.25)
+    const b = [t]
+    limbs(b, t, 11, { from: 1, to: 1, angle: () => 0.5 + 0.8 * rng(), length: () => 0.42, curve: 1.3, widthK: 0.25 }, rng)
+    return b
+  },
+  // Dragon tree: a stout trunk that forks and forks again into an umbrella of tufts.
+  dragon: (rng) => {
+    const t = treeTrunk(rng, 0.45, 14)
+    const b = [t]
+    forks(b, t, [
+      { n: 3, angle: 0.55, decay: 0.75, curve: -0.1, widthK: 0.7 },
+      { n: 3, angle: 0.55, decay: 0.7, curve: -0.1, widthK: 0.7 },
+      { n: 2, angle: 0.5, decay: 0.7, widthK: 0.7 },
+      { n: 2, angle: 0.5, decay: 0.7, widthK: 0.7 },
+    ], rng)
+    return b
+  },
+  // Baobab: a fat bottle trunk with a few stubby limbs on top.
+  baobab: (rng) => {
+    const t = treeTrunk(rng, 0.55, 42, 0.03)
+    const b = [t]
+    for (const l of limbs(b, t, 7, { from: 0.92, to: 1, angle: 0.9, length: () => 0.17, curve: -0.3, widthK: 0.3, even: true }, rng))
+      forks(b, l, [{ n: 2, angle: 0.6, decay: 0.6, from: 0.6, widthK: 0.6 }], rng)
+    return b
+  },
+  // The spirit tree, for very old plants: pale, tall, sweeping, lit from within.
+  spirit: (rng) => {
+    const t = treeTrunk(rng, 0.9, 14, 0.05, -0.1)
+    const b = [t]
+    for (const l of limbs(b, t, 5, { from: 0.45, to: 0.95, angle: 0.7, length: () => 0.45, curve: -0.4, widthK: 0.55 }, rng))
+      forks(b, l, [{ n: 3, angle: 0.8, decay: 0.62, from: 0.5, curve: 0.6 }, { n: 3, angle: 0.7, decay: 0.6, from: 0.5, curve: 0.4 }], rng)
+    return b
+  },
+}
+
+const treeGrower = (type: TreeType): Grower => (_form, seed) => TREE_GROWERS[type](mulberry32(seed ^ 0x7ee5))
+
+const GROWERS: Record<Archetype | TreeType, Grower> = {
+  ...(Object.fromEntries(TREE_TYPES.map((t) => [t, treeGrower(t)])) as Record<TreeType, Grower>),
   tree: (f, s) => growTree(f, s),
   weeping: (f, s) => growTree(f, s, 0.7),
   rosette: growRosette,
