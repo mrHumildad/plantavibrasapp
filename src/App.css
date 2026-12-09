@@ -5,6 +5,24 @@
   gap: var(--space-4);
 }
 
+/* Version and privacy link share a line at the bottom of the menu. */
+.home-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.home-privacy {
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+
+.home-privacy:hover,
+.home-privacy:focus-visible {
+  color: var(--ink);
+  border-bottom-color: currentColor;
+}
+
 /* First launch */
 .first-launch {
   flex: 1;

@@ -17,6 +17,7 @@ export const en = {
     tune: 'Tune',
     lab: 'Lab',
     forest: 'My forest',
+    privacy: 'Privacy',
   },
 
   common: {

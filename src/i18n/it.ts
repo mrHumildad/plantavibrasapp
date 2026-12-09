@@ -12,6 +12,7 @@ export const it: Strings = {
     tune: 'Accorda',
     lab: 'Laboratorio',
     forest: 'Il mio bosco',
+    privacy: 'Privacy',
   },
 
   common: {

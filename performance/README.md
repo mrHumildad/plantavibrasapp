@@ -58,6 +58,25 @@ signups are still saved (status `quota`), ready for the Invite paste.
 `.github/workflows/performance-pages.yml` runs the tests, builds and publishes on
 every push to `main`: https://mrhumildad.github.io/plantavibrasapp/
 
+The privacy policy is a plain page in the app's `public/`, so the performance
+site also serves a copy at
+https://mrhumildad.github.io/plantavibrasapp/privacy.html. The Play listing uses
+the standalone public repo instead:
+https://mrhumildad.github.io/plantavibras-privacy/ (see `privacy-repo/`). The
+same file is bundled into the Android app, and every menu links to it
+(version + Privacy, bottom left).
+
+**Repo visibility:** GitHub Pages can publish from a private repository only on
+GitHub Pro, Team or Enterprise, and the published site is still public. On
+GitHub Free, switching this repo to private disables Pages, taking both this app
+and the privacy URL offline. For that case, `privacy-repo/` is prepared as a
+standalone public repo for the policy: push its contents to a public
+`plantavibras-privacy` repo and use
+https://mrhumildad.github.io/plantavibras-privacy/ (see
+`privacy-repo/README.md`). `npm run privacy:sync` keeps its `index.html`
+identical to `public/privacy.html`; `npm test` fails if they drift. The in-app
+link is bundled, so it keeps working either way.
+
 - Once: *Settings → Pages → Build and deployment → Source: GitHub Actions*.
 - Signup settings for the live site go in *Settings → Secrets and variables →
   Actions → Variables* (`VITE_SIGNUP_URL`, `VITE_SIGNUP_KEY`, `VITE_GROUP_NAME`).

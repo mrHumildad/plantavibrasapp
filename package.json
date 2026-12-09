@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "test": "vitest run",
     "preview": "vite preview",
+    "privacy:sync": "node scripts/sync-privacy-repo.mjs",
     "perf:dev": "vite --config performance/vite.config.ts",
     "perf:build": "tsc -p performance && vite build --config performance/vite.config.ts",
     "perf:test": "vitest run --config performance/vitest.config.ts",

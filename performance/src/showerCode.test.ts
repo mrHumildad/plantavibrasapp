@@ -65,12 +65,10 @@ describe('shower from a test', () => {
     expect(s.landscape).toBe(test.answers.landscape)
   })
 
-  it('rebuilds a one-minute, speaker-only stay at the coded point', () => {
+  it('rebuilds a one-minute stay at the coded point', () => {
     const s = decodeShowerCode(encodeShowerCode(showerSeedOf(test)))!
-    const { plan, result } = showerPlan(s)
+    const { plan } = showerPlan(s)
     expect(plan.minutes * 60).toBe(SHOWER_SECONDS)
-    expect(plan.speakerOnly).toBe(true)
-    expect(result.answers.listening).toBe('speaker')
     expect(plan.route?.start).toEqual(s.point)
     expect(plan.route?.destination).toEqual(s.point)
     expect(plan.scapes?.a).toBeDefined()

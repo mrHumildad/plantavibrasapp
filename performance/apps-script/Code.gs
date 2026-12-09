@@ -29,9 +29,9 @@
  */
 
 /** The part before @googlegroups.com. */
-const GROUP_NAME = 'your-group-name'
+const GROUP_NAME = 'plantamonica'
 /** Shared with VITE_SIGNUP_KEY: stops casual misuse of the endpoint. */
-const KEY = 'change-me'
+const KEY = 'santavibra'
 
 const GROUP_EMAIL = GROUP_NAME + '@googlegroups.com'
 const JOIN_MAIL = 'mailto:' + GROUP_NAME + '+subscribe@googlegroups.com?subject=join'

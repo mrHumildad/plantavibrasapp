@@ -31,3 +31,9 @@ experiment/
 
 # Release bundles for Google Play (built locally, uploaded by hand)
 *.aab
+
+# Python bytecode from the store-asset scripts
+__pycache__/
+
+# The standalone public privacy repo is prepared here; its own .git stays local
+privacy-repo/.git/

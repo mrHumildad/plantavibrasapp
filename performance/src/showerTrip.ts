@@ -61,7 +61,8 @@ export function showerSeedOf(result: CheckInResult): ShowerSeed {
 /**
  * The check-in a shower stands for: the test's weather and landscape, the
  * rest left at the skip defaults, routed from the point to the same point.
- * Speaker only: nothing binaural plays without a headphone check (AS-8).
+ * The web app never plays binaural (no headphone detection there), so a
+ * shower is always the monaural beat.
  */
 export function showerCheckIn(s: ShowerSeed): CheckInResult {
   const answers = {
@@ -70,7 +71,6 @@ export function showerCheckIn(s: ShowerSeed): CheckInResult {
     landscape: s.landscape,
     destination: nearestDestination(s.point),
     minutes: 1,
-    listening: 'speaker',
   } as const
   const scored = scoreCheckIn(answers, new Date(0))
   return withRoute({ ...scored, completedAt: `shower:${s.seed}` }, s.point, s.point)
@@ -89,7 +89,6 @@ export function showerPlan(
     plan: {
       tone: toneForPoint(s.point),
       minutes,
-      speakerOnly: true,
       route,
       scapes: { a, b },
       seed: seedFrom(result.completedAt),

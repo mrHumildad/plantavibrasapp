@@ -82,7 +82,12 @@ export default function PerformanceApp() {
           onShower={() => setStage('shower')}
           topBar={
             <header className="home-top">
-              <span className="pv-label">v{__APP_VERSION__}</span>
+              <span className="home-meta">
+                <span className="pv-label">v{__APP_VERSION__}</span>
+                <a className="pv-label home-privacy" href={`${import.meta.env.BASE_URL}privacy.html`}>
+                  {t.home.privacy}
+                </a>
+              </span>
               <LangToggle />
             </header>
           }
