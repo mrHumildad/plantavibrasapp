@@ -29,7 +29,9 @@ function mockAnswers(rng: Rng): CheckInAnswers {
     destination: pick(rng, DESTINATION_IDS),
     landscape: pick(rng, LANDSCAPES),
     minutes: pick(rng, SESSION_MINUTE_CHOICES),
-    noise: pick(rng, NOISES),
+    // The first draw was the listening answer (removed 9 Dec 2026): kept, so
+    // every mock history and forest stays the same.
+    noise: (rng(), pick(rng, NOISES)),
   }
   if (rng() < 0.5) answers.heartbeats10s = 9 + Math.floor(rng() * 8)
   if (rng() < 0.4) answers.breaths30s = 5 + Math.floor(rng() * 6)
