@@ -118,18 +118,20 @@ export const PICTURE: Picture = {
 
   /* ── Garden: a plant grows through the trip and flowers on arrival ────── */
 
-  // ✱ More voices, more side branches grow.
-  gardenBranching: [{ from: 'pad.voices', set: [[1, 0.2], [12, 0.9]] }],
+  // ✱ More voices, more side branches grow. (Voices run 3 … 8 in practice;
+  // the old 1 … 12 kept every plant at 0.33 … 0.65, mostly bare sticks.)
+  gardenBranching: [{ from: 'pad.voices', set: [[3, 0.2], [8, 1]] }],
 
   // ✱ Wider stereo, branches open wider.
-  gardenOpen: [{ from: 'pad.spread', set: [[0, 0.7], [1, 1.3]] }],
+  gardenOpen: [{ from: 'pad.spread', set: [[0.4, 0.6], [1, 1.5]] }],
 
   // ✱ The rain's wind sways the plant; longer notes sway it slower.
   gardenSway: [{ from: 'rain.flow', set: [[0, 0.01], [1, 0.08]] }],
   gardenSwayHz: [{ from: 'pad.noteSeconds', set: [[3, 0.12], [20, 0.04]] }],
 
-  // ✱ Louder pad, bigger leaves; slow attack, leaves appear slowly.
-  gardenLeafSize: [{ from: 'pad.level', set: [[0, 0.6], [1, 1.4]] }],
+  // ✱ Longer notes, bigger leaves (pad.level never changes: every leaf was 1.04);
+  // slow attack, leaves appear slowly.
+  gardenLeafSize: [{ from: 'pad.noteSeconds', set: [[6, 0.6], [21, 1.6]] }],
   gardenLeafFade: [{ from: 'pad.attack', set: [[0.02, 0.5], [0.6, 3]] }],
 
   // ✱ Brighter pad, flowers open fully.

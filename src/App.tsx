@@ -39,6 +39,7 @@ import {
   tripSeed,
 } from './scape/personalize.ts'
 import { seedFrom } from './scape/random.ts'
+import { plantForm } from './trip/plantForm.ts'
 import { SoundLab } from './screens/SoundLab.tsx'
 import { LangToggle } from './i18n/i18n.tsx'
 import { useT } from './i18n/context.ts'
@@ -231,7 +232,8 @@ export default function App() {
     const pacerStart = pacerStartFromAnswers(checkIn.answers)
     const base = visualOptions(checkIn, profile)
     // Each trip of a check-in grows its own plant.
-    const look = { ...base, seed: tripSeed(base.seed, history.find((e) => e.id === entryId)?.trips.length ?? 0) }
+    const seed = tripSeed(base.seed, history.find((e) => e.id === entryId)?.trips.length ?? 0)
+    const look = { ...base, seed, garden: plantForm(checkIn, profile, seed) }
     return (
       <ListenScreen
         key={round}

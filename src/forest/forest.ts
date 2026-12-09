@@ -15,12 +15,13 @@
 import type { AffectPoint } from '../audio/tone'
 import { tripEfficiency } from '../checkin/recheck'
 import type { Profile } from '../checkin/profile'
-import { quadrantOf, type DestinationId, type Quadrant } from '../checkin/scoring'
+import { quadrantOf, type CheckInResult, type DestinationId, type Quadrant } from '../checkin/scoring'
 import { resultOf, type HistoryEntry, type PlantRecord, type TripRecord } from '../history/history'
 import { buildScapes, tripSeed, visualOptions } from '../scape/personalize'
 import { seedFrom } from '../scape/random'
 import type { GardenForm } from '../trip/garden'
 import { visualFromScape } from '../trip/visualMap'
+import { plantForm } from '../trip/plantForm'
 import type { VisualParams } from '../trip/visualMap'
 
 /** The sound's garden values a grown plant keeps. */
@@ -87,7 +88,11 @@ function plantOf(entry: HistoryEntry, trip: TripRecord, index: number, profile: 
 /** Every trip's plant, oldest first (the oldest stand in the middle of the forest). */
 export function forestPlants(entries: HistoryEntry[], profile: Profile | null): ForestPlant[] {
   const out: ForestPlant[] = []
-  for (const e of entries) e.trips.forEach((t, i) => out.push(plantOf(e, t, i, profile)))
+  const results = new Map<string, CheckInResult>()
+  for (const e of entries) {
+    results.set(e.id, resultOf(e))
+    e.trips.forEach((t, i) => out.push(plantOf(e, t, i, profile)))
+  }
   out.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
   // Trips saved before 9 Dec 2026 could share a seed (one per person, or per
   // check-in): give a repeat its own, so no two plants grow the same.
@@ -95,6 +100,9 @@ export function forestPlants(entries: HistoryEntry[], profile: Profile | null): 
   for (const p of out) {
     if (used.has(p.seed)) p.seed = seedFrom(`${p.seed}|${p.id}`)
     used.add(p.seed)
+    // Its own shape: the whole check-in, varied by the plant's seed.
+    const result = results.get(p.id.slice(0, p.id.lastIndexOf('#')))
+    if (result) p.form = plantForm(result, profile, p.seed)
   }
   return out
 }
