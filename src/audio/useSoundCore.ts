@@ -60,6 +60,10 @@ export interface SoundCore {
   runHeadphoneTest(): Promise<void>
   answerHeadphone(heard: Ear | 'unsure'): Promise<void>
   chooseMonaural(): void
+  /** Android reported headphones: the left/right check counts as passed for this session. */
+  acceptDetectedHeadphones(): void
+  /** The headphones went away: stop, forget the check, back to the headphone step. */
+  headphonesRemoved(): void
   play(): Promise<void>
   pause(): void
   toggleMute(): void
@@ -273,6 +277,22 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
     }
   }
 
+  function acceptDetectedHeadphones() {
+    engine().setHeadphonesVerified(true)
+    updateHeadphone({ status: 'passed' })
+    setListenMode('binaural')
+  }
+
+  function headphonesRemoved() {
+    if (engineRef.current?.playing) {
+      engineRef.current.stop()
+      setPlaying(false)
+    }
+    engine().setHeadphonesVerified(false)
+    updateHeadphone({ status: 'idle' })
+    setListenMode(null)
+  }
+
   function chooseMonaural() {
     engine().setHeadphonesVerified(false)
     setListenMode('monaural')
@@ -418,6 +438,8 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
     runHeadphoneTest,
     answerHeadphone,
     chooseMonaural,
+    acceptDetectedHeadphones,
+    headphonesRemoved,
     play,
     pause,
     toggleMute,

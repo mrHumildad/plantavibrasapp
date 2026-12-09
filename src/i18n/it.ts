@@ -190,6 +190,9 @@ export const it: Strings = {
     failedText: "Non siamo riusciti a confermare cuffie stereo. Controlla che siano indossate nel verso giusto, o usa l'altoparlante.",
     intro: 'Un breve tono suona in un orecchio, due volte. Dicci quale.',
     checkBtn: 'Prova le cuffie',
+    detected: 'Cuffie rilevate.',
+    testAnyway: 'Fai comunque il test',
+    removed: "Cuffie scollegate: il suono si è fermato. Rimettile o usa l'altoparlante.",
     useSpeaker: "Usa l'altoparlante (battimento monoaurale)",
   },
 

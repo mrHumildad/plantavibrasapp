@@ -190,6 +190,9 @@ export const ca: Strings = {
     failedText: "No hem pogut confirmar uns auriculars estèreo. Comprova que estiguin ben posats o fes servir l'altaveu.",
     intro: 'Sonarà un to curt en una orella, dues vegades. Digues-nos quina.',
     checkBtn: 'Prova els auriculars',
+    detected: 'Auriculars detectats.',
+    testAnyway: 'Fes la prova igualment',
+    removed: "Auriculars desconnectats: el so s'ha aturat. Torna-te'ls a posar o fes servir l'altaveu.",
     useSpeaker: "Fes servir l'altaveu (batec monoaural)",
   },
 

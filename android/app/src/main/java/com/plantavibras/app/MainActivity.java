@@ -16,6 +16,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Local plugin: headphones as the audio output (skips the left/right check).
+        registerPlugin(HeadphoneDetectPlugin.class);
         super.onCreate(savedInstanceState);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         hideNavigationBar();

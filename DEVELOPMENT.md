@@ -55,6 +55,20 @@ P4 world. MVP = P0 + sound core + minimal check-in + trip.
   person taps Left / Right / "I can't tell". Both must be right. Replaces the
   experiment's spoken left/right clips, which could not detect a wrong answer.
   Result lives only in the engine instance (never stored).
+- **AS-8 changed by the owner's decision (9 Dec 2026):** in the Android app,
+  native headphone detection counts as the same-session check. A local
+  Capacitor plugin (`HeadphoneDetectPlugin.java`, registered in
+  `MainActivity`) reads `AudioManager.getDevices(OUTPUTS)`: wired headphones
+  or headset, USB headset, Bluetooth A2DP, BLE headset (Android 12+). When
+  one is the output, binaural starts with no left/right taps; the trip screen
+  says "Headphones detected" with "Test them anyway". If they go away
+  mid-trip (unplugged, Bluetooth off), the sound stops at once and the
+  headphone step comes back, so binaural never reaches the phone speaker.
+  Plugging them in while the step shows accepts them. Web: detection is
+  unknown and the two-tap check runs as before. Pure decisions in
+  `src/audio/headphoneDetect.ts` (tested). **Known gap:** a single earbud or
+  a mono Bluetooth device reports the same as a stereo pair. The −6 dB trim,
+  limiter and beat limits are unchanged.
 - Master bus is persistent per AudioContext; chains and test tones join its
   input, so mute and level apply to everything and survive stop/start.
 - `localStorage` holds `pv.theme`, `pv.firstListen` (acknowledgement
@@ -97,7 +111,7 @@ P4 world. MVP = P0 + sound core + minimal check-in + trip.
 
 Chain: worklet → fade → 20 Hz HP → 16 kHz LP → programme gain (−20 LUFS) →
 limiter → user gain → mute → destination. Binaural only after a same-session
-headphone check (AS-8), −6 dB. No autoplay (AS-11); fade ≤ 300 ms and suspend
+headphone check (AS-8; on Android, native headphone detection counts, 9 Dec), −6 dB. No autoplay (AS-11); fade ≤ 300 ms and suspend
 when hidden (AS-7); mute within 100 ms (AS-5); 60-minute hard stop (AS-10);
 automatic writes through the slew limiter (AS-4); visuals ≤ 3 flashes/s;
 wellness language only.

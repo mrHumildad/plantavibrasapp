@@ -202,6 +202,9 @@ export const en = {
     failedText: "We couldn't confirm stereo headphones. Check they're on the right way, or use the speaker.",
     intro: 'A short tone plays in one ear, twice. Tell us which.',
     checkBtn: 'Check headphones',
+    detected: 'Headphones detected.',
+    testAnyway: 'Test them anyway',
+    removed: 'Headphones disconnected: the sound has stopped. Put them back on, or use the speaker.',
     useSpeaker: 'Use the speaker (monaural beat)',
   },
 

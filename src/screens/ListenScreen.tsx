@@ -14,6 +14,7 @@ import type { VisualOptions } from '../scape/personalize'
 import type { Scape } from '../scape/scape'
 import { visualFromScape, type VisualParams } from '../trip/visualMap'
 import { HeadphoneStep } from './HeadphoneStep'
+import { detectHeadphones, mustStopBinaural, onHeadphonesChange, skipCheck, type Detection } from '../audio/headphoneDetect'
 import { useT } from '../i18n/context'
 
 // Three.js is only fetched when the tunnel is chosen.
@@ -138,6 +139,46 @@ export function ListenScreen({
   const flowing = core.playing || fadingOut
   const immersive = flowing && controlsHidden && !ended
   const [onlyPlant] = useState(plantOnly)
+
+  // Android: headphones detected → the left/right check is skipped (owner's
+  // decision, 9 Dec 2026). null while asking, so the check doesn't flash up.
+  const speakerOnly = Boolean(plan.speakerOnly)
+  const [detection, setDetection] = useState<Detection | null>(speakerOnly ? { status: 'unknown' } : null)
+  const [skipped, setSkipped] = useState(false)
+  const [removed, setRemoved] = useState(false)
+  const coreRef = useRef(core)
+  useEffect(() => {
+    coreRef.current = core
+  })
+  useEffect(() => {
+    if (speakerOnly) return
+    let live = true
+    void detectHeadphones().then((d) => {
+      if (!live) return
+      setDetection(d)
+      if (skipCheck(d, speakerOnly) && coreRef.current.listenMode === null) {
+        coreRef.current.acceptDetectedHeadphones()
+        setSkipped(true)
+      }
+    })
+    const stop = onHeadphonesChange((d) => {
+      setDetection(d)
+      const c = coreRef.current
+      if (mustStopBinaural(c.listenMode, d)) {
+        c.headphonesRemoved()
+        setSkipped(false)
+        setRemoved(true)
+      } else if (skipCheck(d, speakerOnly) && c.listenMode === null && c.headphone.status !== 'playing' && c.headphone.status !== 'asking') {
+        c.acceptDetectedHeadphones()
+        setSkipped(true)
+        setRemoved(false)
+      }
+    })
+    return () => {
+      live = false
+      stop()
+    }
+  }, [speakerOnly])
   const [visual, setVisual] = useState<TripVisual>(() => loadTripVisual(onlyPlant))
   // WebGL unavailable (Tunnel or Garden): back to the planets. Not saved: the
   // person may still prefer the 3D view on another device.
@@ -202,12 +243,21 @@ export function ListenScreen({
       )}
       <main className={`listen-main listen-fade${immersive ? ' is-faded' : ''}`} inert={immersive}>
         {!listenMode ? (
-          <HeadphoneStep
-            state={core.headphone}
-            onStart={() => void core.runHeadphoneTest()}
-            onAnswer={(heard) => void core.answerHeadphone(heard)}
-            onSpeaker={core.chooseMonaural}
-          />
+          detection === null ? null : (
+            <>
+              {removed && (
+                <p className="pv-small listen-error" role="alert">
+                  {t.headphones.removed}
+                </p>
+              )}
+              <HeadphoneStep
+                state={core.headphone}
+                onStart={() => void core.runHeadphoneTest()}
+                onAnswer={(heard) => void core.answerHeadphone(heard)}
+                onSpeaker={core.chooseMonaural}
+              />
+            </>
+          )
         ) : ended ? (
           // The visuals keep drifting; one button on to the re-check.
           // At 0:00 the scene dims very slowly, then the button fades in.
@@ -268,6 +318,21 @@ export function ListenScreen({
               </button>
             </div>
           </>
+        )}
+        {listenMode === 'binaural' && skipped && !sessionLive && !ended && (
+          <p className="pv-small listen-detected">
+            {t.headphones.detected}{' '}
+            <button
+              type="button"
+              className="pv-link"
+              onClick={() => {
+                setSkipped(false)
+                void core.runHeadphoneTest()
+              }}
+            >
+              {t.headphones.testAnyway}
+            </button>
+          </p>
         )}
         {core.error && (
           <p className="pv-small listen-error" role="alert">

@@ -190,6 +190,9 @@ export const es: Strings = {
     failedText: 'No hemos podido confirmar unos auriculares estéreo. Comprueba que estén bien puestos o usa el altavoz.',
     intro: 'Sonará un tono corto en un oído, dos veces. Dinos en cuál.',
     checkBtn: 'Probar auriculares',
+    detected: 'Auriculares detectados.',
+    testAnyway: 'Haz la prueba igualmente',
+    removed: 'Auriculares desconectados: el sonido se ha detenido. Vuelve a ponértelos o usa el altavoz.',
     useSpeaker: 'Usar el altavoz (pulso monoaural)',
   },
 
