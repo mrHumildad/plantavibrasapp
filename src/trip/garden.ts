@@ -331,14 +331,15 @@ const growVine: Grower = (form, seed) => {
   const branches = [trunk]
   let tip = trunk
   for (let i = 1; i < segments; i++) {
-    const side = i % 2 === 0 ? 1 : -1
     const next = sprout(branches, tip, {
       angle: 0.3 + 0.15 * rng(),
       azimuth: tip.azimuth + Math.PI + (rng() - 0.5) * 0.5,
       length: (total / segments) * (0.85 + 0.3 * rng()),
       start: 1,
       lead: true,
-      curve: side * 0.25,
+      // The azimuth flips each step, so one sign of curve already zig-zags in
+      // the world (alternating signs added up and the vine fell over).
+      curve: -0.2,
       widthK: 0.9,
     }, rng)
     if (!next) break

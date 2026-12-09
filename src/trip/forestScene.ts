@@ -46,6 +46,11 @@ import {
   tipFraction,
   UP,
   type Frame,
+  bearsFruit,
+  DEFAULT_FLOWER,
+  newPlantColors,
+  plantColors,
+  posePetal,
 } from './gardenParts'
 
 /** One plant, ready to draw (colours already resolved to hex). */
@@ -118,7 +123,6 @@ const FOREST = {
   flowerScale: 1.5,
   /** Camera height over its distance (lower = more among the plants). */
   camLift: 0.25,
-  petals: 5,
   pollen: 260,
   maxFps: 30,
 }
@@ -180,6 +184,7 @@ function buildForest(plants: ForestScenePlant[]): Built {
   const pd = new THREE.Vector3()
   const tmp = new THREE.Vector3()
   const from = new THREE.Color()
+  const colors = newPlantColors()
   const to = new THREE.Color()
   const to2 = new THREE.Color()
   const ink = new THREE.Color()
@@ -192,6 +197,7 @@ function buildForest(plants: ForestScenePlant[]): Built {
     visible(from.set(p.from), ink)
     visible(to.set(p.to), ink)
     visible(to2.set(p.to2), ink)
+    plantColors(p.form.tint, from, to, to2, ink, colors)
     place.compose(
       new THREE.Vector3(p.x, 0, p.z),
       new THREE.Quaternion().setFromAxisAngle(UP, rng() * Math.PI * 2),
@@ -225,7 +231,7 @@ function buildForest(plants: ForestScenePlant[]): Built {
         dummy.quaternion.setFromUnitVectors(UP, tmp.copy(pb).sub(pa).normalize())
         dummy.scale.set(r, Math.max(1e-4, pa.distanceTo(pb)), r)
         dummy.updateMatrix()
-        out.segments.push({ m: world(dummy.matrix), c: from.clone().lerp(to, Math.min(1, dummy.position.y / Math.max(0.2, top))) })
+        out.segments.push({ m: world(dummy.matrix), c: from.clone().lerp(colors.barkTop, Math.min(1, dummy.position.y / Math.max(0.2, top))) })
         pa.copy(pb)
       }
     }
@@ -248,7 +254,7 @@ function buildForest(plants: ForestScenePlant[]): Built {
           else if (p.form.leaf === 'needle') dummy.scale.set(s * 2, s * 0.18, 1)
           else dummy.scale.set(s * 1.7, s, 1)
           dummy.updateMatrix()
-          out.leaves.push({ m: world(dummy.matrix), c: rng() < 0.35 ? from.clone() : to.clone().lerp(to2, rng()) })
+          out.leaves.push({ m: world(dummy.matrix), c: rng() < 0.35 ? colors.leafA.clone() : colors.leafB.clone().lerp(to2, rng()) })
           count++
         }
       }
@@ -257,7 +263,8 @@ function buildForest(plants: ForestScenePlant[]): Built {
     // Flowers at the tips, open as far as the trip's bloom.
     const open = bloomAt(1, p.bloom)
     if (open > 0.02) {
-      const petal = to2.clone().lerp(ink, 0.45)
+      const flower = p.form.flower ?? DEFAULT_FLOWER
+      const petal = colors.petal.clone()
       let flowers = 0
       for (const b of plan) {
         if (flowers >= FOREST.flowersPerPlant) break
@@ -265,20 +272,18 @@ function buildForest(plants: ForestScenePlant[]): Built {
         along(frames[b.id], 1, pa, pd)
         const r = 0.05 * FOREST.flowerScale * open
         const turn = (b.id * 1.7) % (Math.PI * 2)
-        for (let k = 0; k < FOREST.petals; k++) {
-          dummy.position.copy(pa)
-          dummy.quaternion.setFromUnitVectors(UP, pd)
-          dummy.rotateY(turn + (k / FOREST.petals) * Math.PI * 2)
-          dummy.rotateZ((Math.PI / 2) * (1 - open) + 0.25)
-          dummy.scale.set(r, r, 1)
-          dummy.updateMatrix()
-          out.petals.push({ m: world(dummy.matrix), c: petal })
+        const fruit = bearsFruit(b.id, p.seed, flower.fruit)
+        if (!fruit) {
+          for (let k = 0; k < flower.petals; k++) {
+            posePetal(dummy, pa, pd, flower, k, open, turn, 0, r)
+            out.petals.push({ m: world(dummy.matrix), c: petal })
+          }
         }
         dummy.position.copy(pa)
         dummy.quaternion.identity()
-        dummy.scale.setScalar(Math.max(0.002, r * 0.22))
+        dummy.scale.setScalar(Math.max(0.002, r * (fruit ? 0.45 : 0.22)))
         dummy.updateMatrix()
-        out.centres.push({ m: world(dummy.matrix), c: ink.clone() })
+        out.centres.push({ m: world(dummy.matrix), c: fruit ? colors.fruit.clone() : ink.clone() })
         flowers++
       }
     }

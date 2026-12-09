@@ -47,6 +47,12 @@ import {
   tipFraction,
   UP,
   type Frame,
+  bearsFruit,
+  DEFAULT_FLOWER,
+  MAX_PETALS,
+  newPlantColors,
+  plantColors,
+  posePetal,
 } from './gardenParts'
 import { createRateLimiter, MAX_EVENTS_PER_SECOND, MIN_FADE_IN_SECONDS, type VisualParams } from './visualMap'
 
@@ -97,7 +103,6 @@ const START: Look = {
 
 const MAX_LEAVES = 220
 const MAX_FLOWERS = 60
-const PETALS = 5
 const LEAF_FADE_OUT = 3
 /** Rain and pollen live in a cylinder around the plant. */
 const AIR_RADIUS = 1.4
@@ -179,7 +184,7 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
 
   const petalGeo = new THREE.PlaneGeometry(1, 0.5)
   petalGeo.translate(0.5, 0, 0)
-  const petalMesh = new THREE.InstancedMesh(petalGeo, petalMat, MAX_FLOWERS * PETALS)
+  const petalMesh = new THREE.InstancedMesh(petalGeo, petalMat, MAX_FLOWERS * MAX_PETALS)
   petalMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   scene.add(petalMesh)
   const centreMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), centreMat, MAX_FLOWERS)
@@ -292,7 +297,9 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
   const to = new THREE.Color(0xb8fe1e)
   const to2 = new THREE.Color(0xb8fe1e)
   const ink = new THREE.Color(0xf0f4ed)
-  const petalColor = new THREE.Color()
+  const colors = newPlantColors()
+  const flower = form.flower ?? DEFAULT_FLOWER
+  plantColors(form.tint, from, to, to2, ink, colors)
   const leaves: Leaf[] = []
   const startedAt = new Map<number, number>()
   // Pools: one frame per branch, reused every frame.
@@ -396,7 +403,7 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
         dummy.scale.set(r, Math.max(1e-4, len), r)
         dummy.updateMatrix()
         segments.setMatrixAt(seg, dummy.matrix)
-        col.copy(from).lerp(to, Math.min(1, dummy.position.y / 0.8))
+        col.copy(from).lerp(colors.barkTop, Math.min(1, dummy.position.y / 0.8))
         segments.setColorAt(seg, col)
         seg++
         if (pb.y > top) top = pb.y
@@ -449,34 +456,35 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
     // Flowers at the grown tips (petals tremble a little too).
     const open = bloomAt(shown, look.gardenBloom)
     let fi = 0
+    let pi = 0
     if (open > 0) {
       for (const b of plan) {
         if (fi >= MAX_FLOWERS) break
         if (!frames[b.id].live || hasChild[b.id] || grown[b.id] < 0.99) continue
         along(frames[b.id], 1, pa, pd)
         const r = 0.05 * open
-        const turn = (b.id * 1.7) % (Math.PI * 2)
-        for (let p = 0; p < PETALS; p++) {
-          dummy.position.copy(pa)
-          dummy.quaternion.setFromUnitVectors(UP, pd)
-          dummy.rotateY(turn + (p / PETALS) * Math.PI * 2)
-          // Closed: petals point along the stem; open: they spread out.
-          dummy.rotateZ((Math.PI / 2) * (1 - open) + 0.25 + flutter * 0.3 * Math.sin(flutterPhase + b.id + p))
-          dummy.scale.set(r, r, 1)
-          dummy.updateMatrix()
-          petalMesh.setMatrixAt(fi * PETALS + p, dummy.matrix)
-          petalMesh.setColorAt(fi * PETALS + p, petalColor)
+        const fruit = bearsFruit(b.id, options.seed, flower.fruit)
+        if (!fruit) {
+          const turn = (b.id * 1.7) % (Math.PI * 2)
+          for (let p = 0; p < flower.petals; p++) {
+            // Closed: petals point along the stem; open: they take the flower's shape.
+            posePetal(dummy, pa, pd, flower, p, open, turn, flutter * 0.3 * Math.sin(flutterPhase + b.id + p), r)
+            petalMesh.setMatrixAt(pi, dummy.matrix)
+            petalMesh.setColorAt(pi, colors.petal)
+            pi++
+          }
         }
         dummy.position.copy(pa)
         dummy.quaternion.identity()
-        dummy.scale.setScalar(Math.max(0.002, r * 0.22))
+        // A fruit: a round berry in place of the flower, ripening with the bloom.
+        dummy.scale.setScalar(Math.max(0.002, r * (fruit ? 0.45 : 0.22)))
         dummy.updateMatrix()
         centreMesh.setMatrixAt(fi, dummy.matrix)
-        centreMesh.setColorAt(fi, ink)
+        centreMesh.setColorAt(fi, fruit ? colors.fruit : ink)
         fi++
       }
     }
-    petalMesh.count = fi * PETALS
+    petalMesh.count = pi
     centreMesh.count = fi
     petalMesh.instanceMatrix.needsUpdate = true
     centreMesh.instanceMatrix.needsUpdate = true
@@ -581,8 +589,9 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
       visible(from.set(fromHex))
       visible(to.set(toHex))
       visible(to2.set(to2Hex ?? toHex))
-      // Petals: the landscape's second colour lifted toward ink, so dark tokens (olive) still read.
-      petalColor.copy(to2).lerp(ink, 0.45)
+      // Bark, leaves, petals and fruit: this plant's shifts of the tokens
+      // (petals stay lifted toward ink, so dark tokens such as olive still read).
+      plantColors(form.tint, from, to, to2, ink, colors)
       centreMat.color.copy(ink)
       guideMat.color.copy(ink)
       starMat.color.copy(ink)
@@ -606,7 +615,7 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
         size: 0.03 * (0.6 + 0.6 * e.velocity),
         born: time,
         fade: look.gardenLeafFade,
-        color: e.layer === 'a' ? from.clone() : to.clone().lerp(to2, rng()),
+        color: e.layer === 'a' ? colors.leafA.clone() : colors.leafB.clone().lerp(to2, rng()),
       })
       let alive = 0
       for (const l of leaves) if (l.dying === undefined) alive++

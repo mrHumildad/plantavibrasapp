@@ -7,7 +7,7 @@
 
 import * as THREE from 'three'
 import type { Rng } from '../scape/random'
-import type { Branch, GardenForm } from './garden'
+import type { Branch, FlowerStyle, GardenForm, PlantTint } from './garden'
 
 /** Tube segments per branch. */
 export const STEPS = 4
@@ -211,4 +211,70 @@ export function groundTexture(rng: Rng) {
       g.fillRect(128 + Math.cos(a) * r, 128 + Math.sin(a) * r, 0.6 + rng() * 1.2, 0.6 + rng() * 1.2)
     }
   })
+}
+
+/* ── Flowers and colours per plant (src/wiring/plants.ts) ───────────────── */
+
+/** The flower every plant had before 9 Dec 2026. */
+export const DEFAULT_FLOWER: FlowerStyle = { petals: 5, shape: 'open', fruit: 0 }
+export const MAX_PETALS = 6
+
+/**
+ * Pose petal `k` of a flower at `pos`, facing along `dir`, into `o`.
+ * open: a star that opens flat; bell: hangs down as a cup; spike: narrow
+ * petals that stay pointing up. `tremble` is the wind's small turn.
+ */
+export function posePetal(o: THREE.Object3D, pos: THREE.Vector3, dir: THREE.Vector3, flower: FlowerStyle, k: number, open: number, turn: number, tremble: number, r: number) {
+  o.position.copy(pos)
+  o.quaternion.setFromUnitVectors(UP, dir)
+  if (flower.shape === 'bell') o.rotateX(Math.PI)
+  o.rotateY(turn + (k / flower.petals) * Math.PI * 2)
+  if (flower.shape === 'bell') {
+    o.rotateZ(Math.PI / 2 - 0.55 * open + tremble)
+    o.scale.set(r * 1.1, r * 0.8, 1)
+  } else if (flower.shape === 'spike') {
+    o.rotateZ(Math.PI / 2 - 0.4 * open + tremble)
+    o.scale.set(r * 1.6, r * 0.35, 1)
+  } else {
+    o.rotateZ((Math.PI / 2) * (1 - open) + 0.25 + tremble)
+    o.scale.set(r, r, 1)
+  }
+  o.updateMatrix()
+}
+
+/** Does this tip bear a fruit instead of a flower? Deterministic per branch. */
+export function bearsFruit(branchId: number, seed: number, share: number) {
+  if (share <= 0) return false
+  let h = (seed ^ Math.imul(branchId + 1, 0x9e3779b1)) >>> 0
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0
+  return (h >>> 8) / 0x1000000 < share
+}
+
+export interface PlantColors {
+  /** Bark at the top (the base is `from`). */
+  barkTop: THREE.Color
+  /** Leaves: near the start colour, and toward the destination. */
+  leafA: THREE.Color
+  leafB: THREE.Color
+  petal: THREE.Color
+  fruit: THREE.Color
+}
+
+export const newPlantColors = (): PlantColors => ({
+  barkTop: new THREE.Color(),
+  leafA: new THREE.Color(),
+  leafB: new THREE.Color(),
+  petal: new THREE.Color(),
+  fruit: new THREE.Color(),
+})
+
+/** A plant's colours from the scene's tokens and its tint (no tint: the old look). */
+export function plantColors(tint: PlantTint | undefined, from: THREE.Color, to: THREE.Color, to2: THREE.Color, ink: THREE.Color, out: PlantColors) {
+  const t = tint ?? { barkReach: 1, leafHue: 0, leafLight: 0, petalMix: 1, petalLift: 0.45 }
+  out.barkTop.copy(from).lerp(to, t.barkReach)
+  out.leafA.copy(from).offsetHSL(t.leafHue, 0, t.leafLight)
+  out.leafB.copy(to).offsetHSL(t.leafHue, 0, t.leafLight)
+  out.petal.copy(to).lerp(to2, t.petalMix).lerp(ink, t.petalLift)
+  out.fruit.copy(to2).lerp(to, 0.5).offsetHSL(0, 0.05, -0.08)
+  return out
 }

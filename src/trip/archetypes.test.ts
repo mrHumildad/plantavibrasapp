@@ -64,4 +64,21 @@ describe('growth types', () => {
     const r = resultOf(makeMockHistory(1)[0])
     expect(plantForm(r, null, 3)).toEqual(plantForm(r, null, 3))
   })
+
+  it('vines and cactus arms keep growing upward (no vine falls over)', () => {
+    for (const kind of ['vine', 'cactus'] as const) {
+      for (let seed = 1; seed < 60; seed++) {
+        const form: GardenForm = { ...LANDSCAPE_PRESETS.citydawn.garden, kind, climb: kind === 'vine' }
+        const plan = growPlan(form, seed)
+        const frames = plan.map(newFrame)
+        const p = new THREE.Vector3()
+        const d = new THREE.Vector3()
+        for (const b of plan) {
+          placeBranch(b, frames, form, 1, 0)
+          along(frames[b.id], 1, p, d)
+          if (b.lead || kind === 'cactus') expect(d.y).toBeGreaterThan(0.2)
+        }
+      }
+    }
+  })
 })
