@@ -32,7 +32,6 @@ const answers: CheckInAnswers = {
   destination: 'sleep',
   landscape: 'sea',
   minutes: 10,
-  listening: 'speaker',
   noise: 'murmur',
   breaths30s: 8,
 }
@@ -67,6 +66,15 @@ describe('history', () => {
     const loaded = loadHistory(store)[0].answers
     expect(loaded.dreamsWeek).toBe(3)
     expect(loaded).not.toHaveProperty('recurringDream')
+  })
+
+  it('still loads check-ins saved with the old listening answer, and drops it', () => {
+    const store = memoryStore()
+    const r = scoreCheckIn(answers, new Date('2026-12-01T10:00:00.000Z'))
+    addCheckIn([], { ...r, answers: { ...r.answers, listening: 'chest' } as typeof r.answers }, store)
+    const loaded = loadHistory(store)
+    expect(loaded).toHaveLength(1)
+    expect(loaded[0].answers).not.toHaveProperty('listening')
   })
 
   it('records trips and the re-check on the latest trip only', () => {

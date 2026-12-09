@@ -20,7 +20,6 @@ import {
   DESTINATION_IDS,
   INNER_WEATHERS,
   LANDSCAPES,
-  LISTENINGS,
   NOISES,
   OPEN_LOOPS_MAX,
   SESSION_MINUTE_CHOICES,
@@ -112,7 +111,6 @@ export function isAnswers(a: unknown): a is CheckInAnswers {
     oneOf(DESTINATION_IDS, r.destination) &&
     oneOf(LANDSCAPES, r.landscape) &&
     oneOf(SESSION_MINUTE_CHOICES, r.minutes) &&
-    oneOf(LISTENINGS, r.listening) &&
     oneOf(NOISES, r.noise) &&
     optionalInt(r.heartbeats10s, 1, 40) &&
     optionalInt(r.breaths30s, 1, 30) &&
@@ -166,8 +164,12 @@ function parseEntry(e: unknown): HistoryEntry | null {
   const r = e as Record<string, unknown>
   if (!isTime(r.id) || !isAnswers(r.answers)) return null
   const trips = Array.isArray(r.trips) ? r.trips.map(parseTrip).filter((t): t is TripRecord => t !== null) : []
-  // The recurring-dream text (asked briefly on 4 Dec 2026) is no longer kept: drop it.
-  const { recurringDream: _dropped, ...answers } = r.answers as CheckInAnswers & { recurringDream?: unknown }
+  // No longer kept: the recurring-dream text (asked briefly on 4 Dec 2026) and
+  // the listening answer (headphones / speaker / chest, removed 9 Dec 2026).
+  const { recurringDream: _dropped, listening: _listening, ...answers } = r.answers as CheckInAnswers & {
+    recurringDream?: unknown
+    listening?: unknown
+  }
   return { id: r.id, answers, trips }
 }
 

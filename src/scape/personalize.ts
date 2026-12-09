@@ -307,9 +307,5 @@ export function visualOptions(result: CheckInResult, profile: Profile | null): V
   }
 }
 
-/** Chest or belly tight: the phone on the chest may help. */
-export const suggestsChest = (answers: Pick<CheckInAnswers, 'tight'>) =>
-  answers.tight.includes('chest') || answers.tight.includes('belly')
-
 /** Under 6 hours of sleep: Sleep or Calm may suit. */
 export const suggestsRest = (answers: Pick<CheckInAnswers, 'sleepHours'>) => answers.sleepHours < 6

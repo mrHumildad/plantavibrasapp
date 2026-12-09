@@ -148,7 +148,7 @@ export function CheckInSummary({ result, onStart, onRedo, onMinutes, profile, ey
               <tr><th>tone end</th><td colSpan={2}>{to.carrierHz} Hz · {to.beatHz} Hz beat</td></tr>
               <tr><th>time</th><td colSpan={2}>{a.minutes} min</td></tr>
               <tr><th>landscape</th><td colSpan={2}>{t.landscape[a.landscape]}</td></tr>
-              <tr><th>listening</th><td colSpan={2}>{t.listening[a.listening]} · {t.noise[a.noise].toLowerCase()}</td></tr>
+              <tr><th>noise</th><td colSpan={2}>{t.noise[a.noise]}</td></tr>
               {breathRate(a) ? <tr><th>breath</th><td colSpan={2}>{breathRate(a)} a minute</td></tr> : null}
               {profile?.fallAsleepTo && <tr><th>sleep sound</th><td colSpan={2}>{t.sleepSound[profile.fallAsleepTo]}</td></tr>}
               {profile?.practicesPerYear !== undefined && <tr><th>practices / yr</th><td colSpan={2}>{profile.practicesPerYear}</td></tr>}

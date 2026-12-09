@@ -9,7 +9,6 @@ import {
   DESTINATION_IDS,
   INNER_WEATHERS,
   LANDSCAPES,
-  LISTENINGS,
   NOISES,
   OPEN_LOOP_CHOICES,
   SESSION_MINUTE_CHOICES,
@@ -30,7 +29,6 @@ function mockAnswers(rng: Rng): CheckInAnswers {
     destination: pick(rng, DESTINATION_IDS),
     landscape: pick(rng, LANDSCAPES),
     minutes: pick(rng, SESSION_MINUTE_CHOICES),
-    listening: pick(rng, LISTENINGS),
     noise: pick(rng, NOISES),
   }
   if (rng() < 0.5) answers.heartbeats10s = 9 + Math.floor(rng() * 8)

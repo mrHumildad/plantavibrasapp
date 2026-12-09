@@ -25,7 +25,6 @@ const base: CheckInAnswers = {
   destination: 'calm',
   landscape: 'forest',
   minutes: 20,
-  listening: 'headphones',
   noise: 'silent',
 }
 
@@ -133,10 +132,6 @@ describe('fillSkipped', () => {
   it('keeps a tapped breath rate, leaves it out when skipped', () => {
     expect(fillSkipped({ breathTapBpm: 11.2 }).breathTapBpm).toBe(11.2)
     expect('breathTapBpm' in fillSkipped({})).toBe(false)
-  })
-
-  it('never guesses headphones', () => {
-    expect(fillSkipped({}).listening).toBe('speaker')
   })
 })
 

@@ -11,7 +11,6 @@ import {
 } from '../checkin/questions'
 import { PLANTS_MAX, SLEEP_SOUNDS, type Profile, type SleepSound } from '../checkin/profile'
 import {
-  LISTENINGS,
   NOISES,
   pulseBpm,
   fillSkipped,
@@ -19,10 +18,9 @@ import {
   type BodySpot,
   type CheckInAnswers,
   type CheckInResult,
-  type Listening,
   type Noise,
 } from '../checkin/scoring'
-import { suggestsChest, suggestsRest } from '../scape/personalize'
+import { suggestsRest } from '../scape/personalize'
 import { rateFromTaps, TAP_MIN, type TapResult } from '../breath/pacer'
 import { useT } from '../i18n/context'
 
@@ -115,7 +113,6 @@ export function TuneScreen({ savedProfile, onDone, onCancel }: TuneScreenProps) 
     if (question.kind === 'tight') delete d.tight
     if (question.kind === 'breath') delete d.breathTapBpm
     if (question.kind === 'setting') {
-      delete d.listening
       delete d.noise
     }
     if (question.kind === 'body') {
@@ -313,18 +310,8 @@ function QuestionBody({ question, draft, set, profile, setProfile, setProfileCho
         </div>
       )
     case 'setting': {
-      const chest = draft.tight ? suggestsChest({ tight: draft.tight }) : false
       return (
         <div className="setting">
-          <Toggle<Listening>
-            label={t.tune.listeningWith}
-            options={LISTENINGS.map((l) => ({ v: l, l: t.listening[l] }))}
-            value={draft.listening}
-            onChange={(v) => set('listening', v, false)}
-          />
-          {chest && draft.listening !== 'chest' && (
-            <p className="pv-small">{t.tune.chestHint}</p>
-          )}
           <Toggle<Noise>
             label={t.tune.noiseAround}
             options={NOISES.map((n) => ({ v: n, l: t.noise[n] }))}

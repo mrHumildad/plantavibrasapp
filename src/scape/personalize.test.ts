@@ -10,7 +10,6 @@ import {
   NOISE_RAIN_FLOOR,
   pacerStartFromAnswers,
   personalize,
-  suggestsChest,
   suggestsRest,
   tripOptions,
   visualOptions,
@@ -28,7 +27,6 @@ const base: CheckInAnswers = {
   destination: 'calm',
   landscape: 'forest',
   minutes: 10,
-  listening: 'headphones',
   noise: 'silent',
 }
 const at = new Date('2026-12-03T09:00:00.000Z')
@@ -183,11 +181,9 @@ describe('trip, pacer and visuals', () => {
     expect(energy.targetBpm).toBe(9)
   })
 
-  it('suggests rest after a short night and the chest when chest or belly is tight', () => {
+  it('suggests rest after a short night', () => {
     expect(suggestsRest({ sleepHours: 5 })).toBe(true)
     expect(suggestsRest({ sleepHours: 6 })).toBe(false)
-    expect(suggestsChest({ tight: ['belly'] })).toBe(true)
-    expect(suggestsChest({ tight: ['jaw'] })).toBe(false)
   })
 })
 

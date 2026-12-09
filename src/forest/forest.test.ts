@@ -23,7 +23,6 @@ const answers: CheckInAnswers = {
   destination: 'calm',
   landscape: 'forest',
   minutes: 10,
-  listening: 'speaker',
   noise: 'murmur',
 }
 

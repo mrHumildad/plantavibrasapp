@@ -34,8 +34,6 @@ export type BodySpot = (typeof BODY_SPOTS)[number]
 export const LANDSCAPES = ['forest', 'sea', 'mountain', 'desert', 'nightsky', 'citydawn'] as const
 export type Landscape = (typeof LANDSCAPES)[number]
 
-export const LISTENINGS = ['headphones', 'speaker', 'chest'] as const
-export type Listening = (typeof LISTENINGS)[number]
 
 export const NOISES = ['silent', 'murmur', 'street', 'loud'] as const
 export type Noise = (typeof NOISES)[number]
@@ -75,7 +73,6 @@ export interface CheckInAnswers {
   destination: DestinationId
   landscape: Landscape
   minutes: SessionMinutes
-  listening: Listening
   noise: Noise
   /** Optional body counts (health data: on this device only). */
   heartbeats10s?: number
@@ -266,8 +263,7 @@ export function scoreCheckIn(answers: CheckInAnswers, now: Date = new Date(), wi
 }
 
 /**
- * What a skipped tuner counts as: a middling, unremarkable answer. Listening
- * falls back to the speaker, so nothing binaural plays on a guess (AS-8).
+ * What a skipped tuner counts as: a middling, unremarkable answer.
  */
 type OptionalAnswer =
   | 'heartbeats10s'
@@ -286,7 +282,6 @@ export const SKIP_DEFAULTS: Omit<CheckInAnswers, OptionalAnswer> = {
   destination: 'calm',
   landscape: 'forest',
   minutes: 10,
-  listening: 'speaker',
   noise: 'murmur',
 }
 
