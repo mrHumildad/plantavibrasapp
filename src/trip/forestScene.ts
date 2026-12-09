@@ -181,8 +181,10 @@ function addWind(mat: THREE.Material, uniforms: Wind) {
 #endif
 float windH = max( mvPosition.y, 0.0 );
 float windP = uTime + dot( mvPosition.xz, vec2( 0.9, 0.6 ) );
-mvPosition.x += uSway * windH * windH * sin( windP );
-mvPosition.z += 0.4 * uSway * windH * windH * sin( windP * 1.3 + 1.7 );
+// Sway ∝ height² for a small plant, ∝ height for a giant (old trees bend little).
+float windB = windH * min( windH, 2.0 );
+mvPosition.x += uSway * windB * sin( windP );
+mvPosition.z += 0.4 * uSway * windB * sin( windP * 1.3 + 1.7 );
 float tremble = uFlutter * 0.012 * windH * sin( uFlutterT + dot( mvPosition.xyz, vec3( 23.0, 17.0, 19.0 ) ) );
 mvPosition.x += tremble;
 mvPosition.y += 0.5 * tremble;
@@ -301,15 +303,17 @@ function buildForest(plants: ForestScenePlant[]): Built {
       const tipFrac = tipFraction(b, p.form)
       const sprouts = !was(b.id)
       along(fr, 0, pa, tmp)
-      for (let j = 0; j < STEPS; j++) {
-        along(fr, (j + 1) / STEPS, pb, tmp)
-        const r = r0 * (1 - (1 - tipFrac) * ((j + 0.5) / STEPS))
+      // Fewer pieces for twigs (a year's wood is ~300 plants: the bark is most of the vertices).
+      const steps = b.depth <= 1 ? STEPS : b.depth === 2 ? 2 : 1
+      for (let j = 0; j < steps; j++) {
+        along(fr, (j + 1) / steps, pb, tmp)
+        const r = r0 * (1 - (1 - tipFrac) * ((j + 0.5) / steps))
         dummy.position.copy(pa).add(pb).multiplyScalar(0.5)
         dummy.quaternion.setFromUnitVectors(UP, tmp.copy(pb).sub(pa).normalize())
         dummy.scale.set(r, Math.max(1e-4, pa.distanceTo(pb)), r)
         dummy.updateMatrix()
         // A new branch level grows out piece by piece, never pops in.
-        const step = (G.sproutIn[1] - G.sproutIn[0] - 0.6) / STEPS
+        const step = (G.sproutIn[1] - G.sproutIn[0] - 0.6) / steps
         const appear = isNew ? risesAt(dummy.position.y) : sprouts ? ([G.sproutIn[0] + j * step, G.sproutIn[0] + j * step + 0.6] as const) : NONE
         out.segments.push({ m: world(dummy.matrix), c: from.clone().lerp(colors.barkTop, Math.min(1, dummy.position.y / Math.max(0.2, top))), g: grow(appear) })
         pa.copy(pb)
@@ -421,8 +425,9 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPower ? 1.25 : 1.5))
   renderer.setClearColor(0x000000, 0)
   const scene = new THREE.Scene()
-  scene.fog = new THREE.FogExp2(0x032201, 0.9 / Math.max(3, radius * 2.2))
+  scene.fog = new THREE.FogExp2(0x032201, 0.6 / Math.max(3, radius * 2.2))
   const camera = new THREE.PerspectiveCamera(40, 1, 0.02, 80)
+  // far is set once the plants are built (a year's wood is far larger than a week's).
 
   const ink = new THREE.Color(plants[0]?.ink ?? '#f0f4ed')
   const night = Boolean(plants[plants.length - 1]?.stars)
@@ -485,7 +490,7 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
     instanced(barkGeo, barkMat, built.segments),
     instanced(leafGeo, leafMat, built.leaves),
     instanced(petalGeo, petalMat, built.petals),
-    instanced(new THREE.SphereGeometry(1, 8, 6), centreMat, built.centres),
+    instanced(new THREE.SphereGeometry(1, 6, 4), centreMat, built.centres),
   )
 
   // Ground: one mossy disc under the whole forest.
@@ -570,6 +575,9 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
 
   // Camera: orbit (auto, or dragged), zoom between a close look and the whole forest.
   const far = Math.max(2.2, radius * 2.1 + built.tallest)
+  camera.far = Math.max(80, far * 2 + radius * 2 + built.tallest * 3)
+  camera.near = Math.max(0.02, camera.far / 20000)
+  camera.updateProjectionMatrix()
   const near = Math.max(0.9, built.tallest * 1.2)
   // The entrance starts facing the newest plant (it stands on the forest's edge).
   const newest = plants.find((p) => p.anim?.kind === 'new')
@@ -583,6 +591,7 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
   const newMid = newest ? built.mids[plants.indexOf(newest)] : undefined
   const focus = new THREE.Vector3()
   let lastTouch = -Infinity
+  let release = 0
   let time = 0
   let rise = 0
   let sunAngle = rng() * Math.PI * 2
@@ -720,11 +729,15 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
     const lookY = built.tallest * 0.45
     // 1 while the new plant rises, easing to 0 (the whole forest) as the others grow.
     const t = wind.uGrowT.value
-    // It never goes below 0.35 after an entrance: the new plant stays in the picture, the wood behind it.
-    const w = facing && newMid ? Math.max(0.35, 1 - THREE.MathUtils.smoothstep(t, G.othersGrow[0], G.othersGrow[1])) : 0
+    // It stays at 0.35 after an entrance (the new plant in the picture, the wood behind it)
+    // until the first touch, which hands the whole forest to the person within a second or so.
+    if (lastTouch > -Infinity) release = Math.min(1, release + dt * 0.8)
+    const w = facing && newMid ? (1 - release) * Math.max(0.35, 1 - THREE.MathUtils.smoothstep(t, G.othersGrow[0], G.othersGrow[1])) : 0
     const d = w > 0 ? THREE.MathUtils.lerp(dist, Math.max(0.9, (newMid?.y ?? 0.4) * 4 + 0.8), w) : dist
     focus.set((newMid?.x ?? 0) * w, THREE.MathUtils.lerp(lookY, newMid?.y ?? lookY, w), (newMid?.z ?? 0) * w)
-    camera.position.set(focus.x + Math.cos(orbit) * d, focus.y + d * FOREST.camLift, focus.z + Math.sin(orbit) * d)
+    // Zoomed out, the camera rises to look over the young edge into the old giants.
+    const lift = FOREST.camLift + 0.3 * THREE.MathUtils.clamp((d - near) / Math.max(1e-3, far - near), 0, 1)
+    camera.position.set(focus.x + Math.cos(orbit) * d, focus.y + d * lift, focus.z + Math.sin(orbit) * d)
     camera.lookAt(focus)
     renderer.render(scene, camera)
   }

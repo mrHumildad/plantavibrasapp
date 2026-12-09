@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import type { Quadrant } from '../checkin/scoring'
-import { forestRadius, forestSpot, type ForestPlant } from '../forest/forest'
+import type { ForestPlant } from '../forest/forest'
 import { createForestScene, type ForestScenePlant } from '../trip/forestScene'
-import { formAtAge, sizeAt, spacingFor } from '../forest/growth'
+import { forestLayout, formAtAge, sizeAt } from '../forest/growth'
 
 interface ForestCanvasProps {
   plants: ForestPlant[]
@@ -46,10 +46,10 @@ export function ForestCanvas({ plants, onPick, onUnavailable, entrance }: Forest
     const ink = token('--ink', '#f0f4ed')
     // The wood grows with every trip (growth.ts): size and branch levels from each plant's age.
     const sizes = plants.map((p) => sizeAt(p.age))
-    const spacing = spacingFor(SPACING, sizes)
+    const layout = forestLayout(sizes, SPACING)
     const last = plants.length - 1
     const drawn: ForestScenePlant[] = plants.map((p, i) => {
-      const spot = forestSpot(i, spacing)
+      const spot = layout.spots[i]
       const anim: ForestScenePlant['anim'] = !entrance
         ? undefined
         : i === last
@@ -78,7 +78,7 @@ export function ForestCanvas({ plants, onPick, onUnavailable, entrance }: Forest
     try {
       forest = createForestScene(canvas, {
         plants: drawn,
-        radius: forestRadius(plants.length, spacing),
+        radius: layout.radius,
         reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         onPick: (i) => pickRef.current(i),
       })

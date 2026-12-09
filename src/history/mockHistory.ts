@@ -71,3 +71,22 @@ export function makeMockHistory(count = 50, now: Date = new Date(), seed = 50): 
   }
   return entries
 }
+
+/**
+ * Months of steady use, for the growing forest: a check-in and a 10–20
+ * minute trip on most days (about 6 in 7), newest first. Seeded.
+ */
+export function makeDailyHistory(days: number, now: Date = new Date(), seed = 365): HistoryEntry[] {
+  const rng = mulberry32(seed)
+  const entries: HistoryEntry[] = []
+  for (let d = 0; d < days; d++) {
+    if (rng() < 0.14) continue
+    const at = now.getTime() - (d * 24 + 2 + rng() * 10) * 3_600_000
+    const answers = { ...mockAnswers(rng), minutes: rng() < 0.5 ? 10 : 20 } as CheckInAnswers
+    const entry: HistoryEntry = { id: new Date(at).toISOString(), answers, trips: [] }
+    const { start, destination } = resultOf(entry)
+    const tripAt = new Date(at + (answers.minutes + 2) * 60_000).toISOString()
+    entries.push({ ...entry, trips: [{ at: tripAt, after: mockAfter(rng, start, destination.point) }] })
+  }
+  return entries
+}

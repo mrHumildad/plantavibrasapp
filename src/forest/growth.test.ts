@@ -17,7 +17,7 @@ import {
   shouldAnimate,
   showsIn,
   sizeAt,
-  spacingFor,
+  forestLayout,
 } from './growth'
 
 describe('the growing forest', () => {
@@ -28,10 +28,13 @@ describe('the growing forest', () => {
     expect(playedMinutes({ minutes: 20 })).toBe(20)
   })
 
-  it('a 1-minute plant stays small; size saturates under its cap', () => {
+  it('a 1-minute plant stays small; size keeps growing with no ceiling, slower and slower', () => {
     expect(sizeAt(1)).toBeLessThan(sizeAt(20))
     expect(sizeAt(20)).toBeLessThan(sizeAt(200))
-    expect(sizeAt(1e6)).toBeLessThanOrEqual(G.sizeMax)
+    // A year of daily trips (~2700 min of age for the oldest): enormous.
+    expect(sizeAt(2700)).toBeGreaterThan(5)
+    expect(sizeAt(1e5)).toBeGreaterThan(sizeAt(1e4))
+    expect(sizeAt(400) - sizeAt(300)).toBeLessThan(sizeAt(200) - sizeAt(100))
     expect(sizeAt(0)).toBe(G.sizeMin)
     expect(extraLevels(0)).toBe(0)
     expect(extraLevels(1e6)).toBe(Math.floor(G.extraLevelsMax))
@@ -79,8 +82,23 @@ describe('the growing forest', () => {
     expect(shouldAnimate(undefined, null, 0)).toBe(false)
   })
 
-  it('bigger plants stand further apart', () => {
-    expect(spacingFor(1.1, [1.4, 1.4])).toBeGreaterThan(spacingFor(1.1, [0.8, 0.9]))
-    expect(spacingFor(1.1, [])).toBe(1.1)
+  it('bigger plants stand further apart; the forest grows with them', () => {
+    const near = (sizes: number[]) => {
+      const { spots } = forestLayout(sizes, 1.1)
+      return Math.hypot(spots[1].x - spots[0].x, spots[1].z - spots[0].z)
+    }
+    expect(near([4, 4, 4])).toBeGreaterThan(near([1, 1, 1]))
+    expect(forestLayout([6, 6, 6], 1.1).radius).toBeGreaterThan(forestLayout([1, 1, 1], 1.1).radius)
+    const { spots, radius } = forestLayout(Array.from({ length: 300 }, (_, i) => 6 - i / 60), 1.1)
+    for (const s of spots) expect(Math.hypot(s.x, s.z)).toBeLessThanOrEqual(radius)
+    expect(forestLayout([], 1.1).radius).toBe(1.1)
+  })
+
+  it('instances stay bounded however old: levels stop at their limit, leaves keep their budget', () => {
+    expect(extraLevels(1e9)).toBe(G.extraLevelsMax)
+    for (const kind of G.levelKinds) {
+      const form: GardenForm = { ...LANDSCAPE_PRESETS.forest.garden, depth: 4, kind: kind as GardenForm['kind'] }
+      expect(growPlan(formAtAge(form, 1e9), 3).length).toBe(growPlan(formAtAge(form, 1e5), 3).length)
+    }
   })
 })

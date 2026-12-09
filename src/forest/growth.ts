@@ -4,7 +4,7 @@
  *
  * - Age (minutes) = its own trip's played minutes + half of every later
  *   trip's played minutes. Nothing new is stored: it all comes from history.
- * - Age → size (saturating, capped) and, for kinds that can, extra branch levels.
+ * - Age → size (√ of the age, no ceiling) and, for kinds that can, extra branch levels (bounded).
  * - The entrance animates once per new trip: a marker in localStorage holds
  *   the newest plant seen.
  * - Leaves keep a budget per plant: when new tips want leaves and the plant
@@ -28,14 +28,12 @@ export function forestAges(minutes: number[]): number[] {
   return out
 }
 
-const saturate = (age: number, tau: number) => 1 - Math.exp(-Math.max(0, age) / tau)
+/** Size factor for an age: sizeMin, then √ of the age, never stopping. */
+export const sizeAt = (age: number) => G.sizeMin + G.sizeRate * Math.sqrt(Math.max(0, age))
 
-/** Size factor for an age: sizeMin … sizeMax. */
-export const sizeAt = (age: number) => G.sizeMin + (G.sizeMax - G.sizeMin) * saturate(age, G.sizeTau)
-
-/** Whole extra branch levels for an age (0 for kinds that cannot add levels). */
+/** Whole extra branch levels for an age: one per doubling past levelsStep, bounded (0 for kinds that cannot add levels). */
 export const extraLevels = (age: number, kind = 'tree') =>
-  G.levelKinds.includes(kind) ? Math.floor(G.extraLevelsMax * saturate(age, G.levelsTau)) : 0
+  G.levelKinds.includes(kind) ? Math.min(G.extraLevelsMax, Math.max(0, Math.floor(Math.log2(Math.max(0, age) / G.levelsStep) + 1))) : 0
 
 /** A plant's form at an age: extra branch levels where its kind allows. */
 export const formAtAge = <F extends { depth: number; kind?: string }>(form: F, age: number): F => {
@@ -43,9 +41,25 @@ export const formAtAge = <F extends { depth: number; kind?: string }>(form: F, a
   return extra > 0 ? { ...form, depth: Math.min(6, form.depth + extra) } : form
 }
 
-/** Spacing grows with the plants, so bigger plants do not overlap. */
-export const spacingFor = (spacing: number, sizes: number[]) =>
-  spacing * Math.max(1, sizes.length ? sizes.reduce((s, x) => s + x, 0) / sizes.length : 1)
+/** Golden angle: neighbours on the spiral never line up in rows. */
+const GOLDEN = Math.PI * (3 - Math.sqrt(5))
+
+/**
+ * Where each plant stands, oldest in the middle: a sunflower spiral whose
+ * every plant takes ground in proportion to its size (not size²: the old
+ * giants' crowns meet over the middle, a canopy, and the wood stays compact
+ * enough for its height to read), the young ones close together at the edge.
+ * Returns the spots and the forest's radius.
+ */
+export function forestLayout(sizes: number[], spacing: number) {
+  let area = 0.35 * (sizes[0] ?? 1)
+  const spots = sizes.map((s, i) => {
+    const r = spacing * Math.sqrt(area)
+    area += s
+    return { x: Math.cos(i * GOLDEN) * r, z: Math.sin(i * GOLDEN) * r }
+  })
+  return { spots, radius: spacing * Math.sqrt(Math.max(1, area)) }
+}
 
 export const SEEN_KEY = 'pv.forestSeen'
 

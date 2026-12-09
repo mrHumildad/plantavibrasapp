@@ -24,7 +24,7 @@ import {
   setLastTripAfter,
   type HistoryEntry,
 } from './history/history.ts'
-import { makeMockHistory } from './history/mockHistory.ts'
+import { makeDailyHistory, makeMockHistory } from './history/mockHistory.ts'
 import { plantLookFrom } from './forest/forest.ts'
 import { loadFirstListen, saveFirstListen, type FirstListen } from './safety/firstListen.ts'
 import { createTripPlan } from './trip/tripPlan.ts'
@@ -65,6 +65,17 @@ function withTransition(update: () => void) {
  * Every check-in, its trips and re-checks go to the on-device history
  * (history.ts), which the person can review and delete from the menu.
  */
+/** The testing toggle's fake histories, in order (index 0: the real one). */
+const MOCKS: { label: string; make: () => HistoryEntry[] | null }[] = [
+  { label: 'Real', make: () => null },
+  { label: 'Mock 50', make: () => makeMockHistory(50) },
+  { label: 'Mock 1 week', make: () => makeDailyHistory(7) },
+  { label: 'Mock 1 month', make: () => makeDailyHistory(30) },
+  { label: 'Mock 3 months', make: () => makeDailyHistory(91) },
+  { label: 'Mock 6 months', make: () => makeDailyHistory(182) },
+  { label: 'Mock 12 months', make: () => makeDailyHistory(365) },
+]
+
 export default function App() {
   const t = useT()
   const [firstListen, setFirstListen] = useState<FirstListen>(() => loadFirstListen())
@@ -75,6 +86,7 @@ export default function App() {
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory())
   // Testing: a fake 50-session history shown in the Lab and My forest, never saved.
   const [mockHistory, setMockHistory] = useState<HistoryEntry[] | null>(null)
+  const [mockStep, setMockStep] = useState(0)
   // The check-in the next trip uses: the newest one, or one picked in History.
   const [entryId, setEntryId] = useState<string | null>(() => history[0]?.id ?? null)
   const [checkIn, setCheckIn] = useState<CheckInResult | null>(() => (history[0] ? resultOf(history[0]) : null))
@@ -150,14 +162,19 @@ export default function App() {
   }
 
   // Testing: the same fake history in the Lab and in My forest.
+  // Each press: the next fake history (the forest after a week … a year of daily trips), then back to real.
+  const nextMock = MOCKS[(mockStep + 1) % MOCKS.length]
   const mockToggle = (
     <button
       type="button"
       className="pv-quiet mock-toggle"
-      onClick={() => setMockHistory((m) => (m ? null : makeMockHistory(50)))}
-      title="Testing: show a fake 50-session history (not saved)"
+      onClick={() => {
+        setMockStep((mockStep + 1) % MOCKS.length)
+        setMockHistory(nextMock.make())
+      }}
+      title="Testing: show a fake history (not saved)"
     >
-      {mockHistory ? 'Real' : 'Mock 50'}
+      {nextMock.label}
     </button>
   )
 
