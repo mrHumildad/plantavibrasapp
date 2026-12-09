@@ -17,11 +17,12 @@ import { tripEfficiency } from '../checkin/recheck'
 import type { Profile } from '../checkin/profile'
 import { quadrantOf, type CheckInResult, type DestinationId, type Quadrant } from '../checkin/scoring'
 import { resultOf, type HistoryEntry, type PlantRecord, type TripRecord } from '../history/history'
-import { buildScapes, tripSeed, visualOptions } from '../scape/personalize'
+import { buildScapes, pacerStartFromAnswers, tripSeed, visualOptions } from '../scape/personalize'
 import { seedFrom } from '../scape/random'
 import type { GardenForm } from '../trip/garden'
 import { visualFromScape } from '../trip/visualMap'
 import { plantForm } from '../trip/plantForm'
+import { leafiness, plannedShape, playedScale, type TripShape } from '../trip/tripShape'
 import type { VisualParams } from '../trip/visualMap'
 
 /** The sound's garden values a grown plant keeps. */
@@ -49,6 +50,11 @@ export interface ForestPlant {
   efficiency?: number
   /** The plant was rebuilt from the answers (no stored plant). */
   rebuilt: boolean
+  /** What the trip was (stored, or planned again from the check-in for older trips). */
+  shape: TripShape
+  /** Size × (a trip stopped early stands smaller) and leaves × (busier music). */
+  scale: number
+  leafiness: number
 }
 
 /** The garden values of a sound picture, as a plant keeps them. */
@@ -77,6 +83,9 @@ function plantOf(entry: HistoryEntry, trip: TripRecord, index: number, profile: 
     stars: options.stars,
     destination: result.destination.id,
     rebuilt: !stored,
+    shape: stored?.shape ?? plannedShape(start, goal, result.answers.minutes, pacerStartFromAnswers(result.answers)),
+    scale: playedScale(stored?.shape),
+    leafiness: leafiness(stored?.shape),
   }
   if (trip.after) {
     plant.after = trip.after
@@ -102,7 +111,7 @@ export function forestPlants(entries: HistoryEntry[], profile: Profile | null): 
     used.add(p.seed)
     // Its own shape: the whole check-in, varied by the plant's seed.
     const result = results.get(p.id.slice(0, p.id.lastIndexOf('#')))
-    if (result) p.form = plantForm(result, profile, p.seed)
+    if (result) p.form = plantForm(result, profile, p.seed, p.shape)
   }
   return out
 }

@@ -8,6 +8,7 @@
  * scoring changes apply to old answers too. Pure: storage is injected.
  */
 
+import { parseTripShape, type TripShape } from '../trip/tripShape'
 import type { AffectPoint } from '../audio/tone'
 import { isAffectPoint, legacyAfterPoint, tripEfficiency, type TripEfficiency } from '../checkin/recheck'
 import {
@@ -62,6 +63,8 @@ export interface PlantRecord {
   open: number
   bloom: number
   leafSize: number
+  /** What the trip was (route, length, breath; played share and notes), since 9 Dec 2026. */
+  shape?: TripShape
 }
 
 export interface HistoryEntry {
@@ -150,7 +153,10 @@ export function parsePlant(p: unknown): PlantRecord | null {
   const r = p as Record<string, unknown>
   if (!(typeof r.seed === 'number' && Number.isInteger(r.seed))) return null
   if (!finiteIn(r.branching, 0, 1) || !finiteIn(r.open, 0, 3) || !finiteIn(r.bloom, 0, 3) || !finiteIn(r.leafSize, 0, 5)) return null
-  return { seed: r.seed, branching: r.branching, open: r.open, bloom: r.bloom, leafSize: r.leafSize }
+  const plant: PlantRecord = { seed: r.seed, branching: r.branching, open: r.open, bloom: r.bloom, leafSize: r.leafSize }
+  const shape = parseTripShape(r.shape)
+  if (shape) plant.shape = shape
+  return plant
 }
 
 const point = (p: AffectPoint): AffectPoint => ({ valence: p.valence, arousal: p.arousal })

@@ -104,3 +104,23 @@ describe('forest seeds', () => {
     }
   })
 })
+
+describe('forest: the trip writes its plant', () => {
+  it('a stored trip shape changes the plant and its size', () => {
+    const [entry] = makeMockHistory(1)
+    const with1 = addTrip([{ ...entry, trips: [] }], entry.id, new Date('2026-12-09T10:00:00Z'), undefined, undefined, {
+      seed: 5, branching: 0.8, open: 1, bloom: 0.6, leafSize: 1,
+      shape: { moveV: 0, moveA: 1.2, minutes: 40, played: 0.4, notesPerMin: 18 },
+    })
+    const with2 = addTrip([{ ...entry, trips: [] }], entry.id, new Date('2026-12-09T10:00:00Z'), undefined, undefined, {
+      seed: 5, branching: 0.8, open: 1, bloom: 0.6, leafSize: 1,
+      shape: { moveV: 0, moveA: -1.2, minutes: 5, played: 1, notesPerMin: 4 },
+    })
+    const [a] = forestPlants(with1, null)
+    const [b] = forestPlants(with2, null)
+    expect(a.form.angle).toBeLessThan(b.form.angle)
+    expect(a.scale).toBeLessThan(b.scale)
+    expect(a.leafiness).toBeGreaterThan(b.leafiness)
+    expect(parsePlant(with1[0].trips[0].plant)?.shape?.played).toBe(0.4)
+  })
+})

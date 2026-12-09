@@ -50,6 +50,8 @@ export function ForestCanvas({ plants, onPick, onUnavailable }: ForestCanvasProp
         open: p.look.open,
         bloom: p.look.bloom,
         leafSize: p.look.leafSize,
+        scale: p.scale,
+        leafiness: p.leafiness,
         x: spot.x,
         z: spot.z,
         from: token(TOKEN[p.from], '#50808e'),

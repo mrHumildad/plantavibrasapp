@@ -56,6 +56,9 @@ export interface ForestScenePlant {
   open: number
   bloom: number
   leafSize: number
+  /** Size × (a trip stopped early stands smaller), leaves × (busier music). */
+  scale: number
+  leafiness: number
   /** Where it stands on the ground. */
   x: number
   z: number
@@ -192,7 +195,7 @@ function buildForest(plants: ForestScenePlant[]): Built {
     place.compose(
       new THREE.Vector3(p.x, 0, p.z),
       new THREE.Quaternion().setFromAxisAngle(UP, rng() * Math.PI * 2),
-      new THREE.Vector3(FOREST.plantScale, FOREST.plantScale, FOREST.plantScale),
+      new THREE.Vector3().setScalar(FOREST.plantScale * p.scale),
     )
 
     // Branches: the grown plant, with only the branches the trip's sound let in.
@@ -233,7 +236,7 @@ function buildForest(plants: ForestScenePlant[]): Built {
       let count = 0
       for (const b of plan) {
         if (b.depth === 0 || !frames[b.id].live) continue
-        for (let k = 0; k < FOREST.leavesPerBranch && count < FOREST.leavesPerPlant; k++) {
+        for (let k = 0; k < FOREST.leavesPerBranch && count < FOREST.leavesPerPlant * p.leafiness; k++) {
           along(frames[b.id], 0.3 + 0.7 * rng(), pa, pd)
           dummy.position.copy(pa)
           dummy.quaternion.setFromUnitVectors(UP, pd)
@@ -279,7 +282,7 @@ function buildForest(plants: ForestScenePlant[]): Built {
         flowers++
       }
     }
-    const height = top * FOREST.plantScale
+    const height = top * FOREST.plantScale * p.scale
     out.mids.push(new THREE.Vector3(p.x, height * 0.5, p.z))
     if (height > out.tallest) out.tallest = height
   }

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import type { TripRecording } from '../trip/tripShape'
 import { USER_GAIN_MAX_DB, USER_GAIN_MIN_DB } from '../audio/limits'
 import { effectiveBeatHz, effectiveCarrierHz } from '../audio/tone'
 import { useSoundCore, type SoundPlan } from '../audio/useSoundCore'
@@ -32,7 +33,8 @@ interface ListenScreenProps {
    * Once, when the session ends (arrived, ended early or hard stop), with the
    * sound's picture at that moment: the grown plant keeps its garden values.
    */
-  onSessionEnd?: (picture: VisualParams | null) => void
+  /** At the end: the last sound picture, and what was recorded of the trip (for its plant). */
+  onSessionEnd?: (picture: VisualParams | null, recorded: TripRecording) => void
   initialGainDb: number
   onGainCommit: (db: number) => void
 }
@@ -119,12 +121,24 @@ export function ListenScreen({
   useEffect(() => {
     scapeRef.current = core.scape
   })
+  // The trip writes its plant: count the pad's notes as they sound.
+  const notesRef = useRef(0)
+  const subscribeNotes = core.subscribeNotes
+  useEffect(() => subscribeNotes(() => void (notesRef.current += 1)), [subscribeNotes])
+  const elapsedRef = useRef(0)
+  useEffect(() => {
+    elapsedRef.current = session.elapsedSeconds
+  })
   useEffect(() => {
     if (!ended || reportedEnd.current) return
     reportedEnd.current = true
     const last = scapeRef.current
-    onSessionEnd?.(last ? visualFromScape(last) : null)
-  }, [ended, onSessionEnd])
+    const seconds = Math.max(1, elapsedRef.current)
+    onSessionEnd?.(last ? visualFromScape(last) : null, {
+      played: Math.min(1, seconds / Math.max(60, plan.minutes * 60)),
+      notesPerMin: Math.min(1000, (notesRef.current * 60) / seconds),
+    })
+  }, [ended, onSessionEnd, plan.minutes])
   const route = plan.route
   const here = position?.point ?? route?.start
   const fromQ = route ? quadrantOf(route.start) : 'calm'

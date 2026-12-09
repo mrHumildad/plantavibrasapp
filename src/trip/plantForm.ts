@@ -18,6 +18,7 @@ import { LANDSCAPES, type CheckInResult, type Landscape } from '../checkin/scori
 import { LANDSCAPE_PRESETS } from '../scape/personalize'
 import { mulberry32 } from '../scape/random'
 import type { GardenForm } from './garden'
+import { shapeForm, type TripShape } from './tripShape'
 
 /** The check-in's own landscape weighs this much; the answers add up to about as much again. */
 export const HOME_WEIGHT = 2
@@ -46,7 +47,7 @@ export function landscapeWeights(result: CheckInResult, profile: Profile | null)
 const NUMERIC = ['depth', 'children', 'angle', 'lengthDecay', 'trunk', 'thickness', 'curve', 'swayScale'] as const
 
 /** The blended, seed-varied form for one plant. */
-export function plantForm(result: CheckInResult, profile: Profile | null, seed: number): GardenForm {
+export function plantForm(result: CheckInResult, profile: Profile | null, seed: number, trip?: TripShape): GardenForm {
   const w = landscapeWeights(result, profile)
   const home = LANDSCAPE_PRESETS[result.answers.landscape].garden
   const form: GardenForm = { ...home }
@@ -62,5 +63,6 @@ export function plantForm(result: CheckInResult, profile: Profile | null, seed: 
   form.thickness *= spread(0.8, 1.25)
   form.curve += spread(-0.15, 0.15)
   form.swayScale *= spread(0.8, 1.2)
-  return form
+  // 3. The trip itself (tripShape.ts): where it went, how long, the breath.
+  return trip ? shapeForm(form, trip) : form
 }
