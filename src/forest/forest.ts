@@ -111,7 +111,7 @@ export function forestPlants(entries: HistoryEntry[], profile: Profile | null): 
     used.add(p.seed)
     // Its own shape: the whole check-in, varied by the plant's seed.
     const result = results.get(p.id.slice(0, p.id.lastIndexOf('#')))
-    if (result) p.form = plantForm(result, profile, p.seed, p.shape)
+    if (result) p.form = plantForm(result, profile, p.seed, p.shape, p.efficiency)
   }
   return out
 }

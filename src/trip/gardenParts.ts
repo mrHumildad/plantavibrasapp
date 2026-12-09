@@ -96,7 +96,7 @@ export function placeBranch(b: Branch, frames: Frame[], form: GardenForm, open: 
     fr.dir.copy(pd).applyAxisAngle(fr.axis, b.angle * open)
   }
   fr.dir.applyAxisAngle(WIND_AXIS, sway).normalize()
-  fr.curve = straight ? 0 : form.curve
+  fr.curve = straight ? 0 : (b.curve ?? form.curve)
   fr.length = b.length
 }
 
