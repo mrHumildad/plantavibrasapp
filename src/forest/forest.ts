@@ -22,6 +22,7 @@ import { seedFrom } from '../scape/random'
 import type { GardenForm } from '../trip/garden'
 import { visualFromScape } from '../trip/visualMap'
 import { plantForm } from '../trip/plantForm'
+import { forestAges, playedMinutes } from './growth'
 import { leafiness, plannedShape, playedScale, type TripShape } from '../trip/tripShape'
 import type { VisualParams } from '../trip/visualMap'
 
@@ -55,6 +56,10 @@ export interface ForestPlant {
   /** Size × (a trip stopped early stands smaller) and leaves × (busier music). */
   scale: number
   leafiness: number
+  /** Minutes of growth: its own trip plus half of every later one (growth.ts). */
+  age: number
+  /** Its age before the newest trip (the newest plant: 0). */
+  prevAge: number
 }
 
 /** The garden values of a sound picture, as a plant keeps them. */
@@ -86,6 +91,8 @@ function plantOf(entry: HistoryEntry, trip: TripRecord, index: number, profile: 
     shape: stored?.shape ?? plannedShape(start, goal, result.answers.minutes, pacerStartFromAnswers(result.answers)),
     scale: playedScale(stored?.shape),
     leafiness: leafiness(stored?.shape),
+    age: 0,
+    prevAge: 0,
   }
   if (trip.after) {
     plant.after = trip.after
@@ -113,6 +120,14 @@ export function forestPlants(entries: HistoryEntry[], profile: Profile | null): 
     const result = results.get(p.id.slice(0, p.id.lastIndexOf('#')))
     if (result) p.form = plantForm(result, profile, p.seed, p.shape, p.efficiency)
   }
+  // The wood grows with every trip.
+  const minutes = out.map((p) => playedMinutes(p.shape))
+  const ages = forestAges(minutes)
+  const before = forestAges(minutes.slice(0, -1))
+  out.forEach((p, i) => {
+    p.age = ages[i]
+    p.prevAge = before[i] ?? 0
+  })
   return out
 }
 

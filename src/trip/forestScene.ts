@@ -31,6 +31,8 @@
 
 import * as THREE from 'three'
 import { mulberry32 } from '../scape/random'
+import { FOREST_GROWTH as G } from '../wiring/forestGrowth'
+import { leafSlots, leafSwap, sameBranch, showsIn, type LeafSlot } from '../forest/growth'
 import { allowed, bloomAt, growPlan, type GardenForm } from './garden'
 import {
   along,
@@ -64,6 +66,8 @@ export interface ForestScenePlant {
   /** Size × (a trip stopped early stands smaller), leaves × (busier music). */
   scale: number
   leafiness: number
+  /** The entrance: the newest plant rises and glows; the others grow from their previous age. */
+  anim?: { kind: 'new' } | { kind: 'grow'; scale0: number; prevForm: GardenForm }
   /** Where it stands on the ground. */
   x: number
   z: number
@@ -114,10 +118,6 @@ const FOREST = {
   swayHz: 0.09,
   /** Camera turns per second when nobody is touching it. */
   orbitHz: 0.006,
-  /** Leaves at most per plant, and per branch. */
-  leavesPerPlant: 60,
-  leavesPerBranch: 5,
-  flowersPerPlant: 14,
   /** Leaves and flowers a little larger than in the trip, to read from a distance. */
   leafScale: 1.35,
   flowerScale: 1.5,
@@ -138,18 +138,46 @@ interface Wind {
   uSway: { value: number }
   uFlutterT: { value: number }
   uFlutter: { value: number }
+  /** Seconds since the entrance began (large: everything at rest, fully grown). */
+  uGrowT: { value: number }
+  uGlowColor: { value: THREE.Color }
 }
+
+/**
+ * The entrance on the GPU (no per-frame rebuild): every instance carries its
+ * plant's base and start scale, and time windows to appear in or fall in.
+ */
+const GROW_VERTEX = `
+float growWin( vec2 w, float t ) { return w.y <= w.x ? 1.0 : smoothstep( w.x, w.y, t ); }
+`
 
 function addWind(mat: THREE.Material, uniforms: Wind) {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms)
     shader.vertexShader =
-      'uniform float uTime;\nuniform float uSway;\nuniform float uFlutterT;\nuniform float uFlutter;\n' +
+      'uniform float uTime;\nuniform float uSway;\nuniform float uFlutterT;\nuniform float uFlutter;\nuniform float uGrowT;\n' +
+      'attribute vec4 aGrowBase;\nattribute vec2 aGrowWin;\nattribute vec2 aAppear;\nattribute vec2 aFall;\nattribute float aGlow;\nvarying float vGlow;\n' +
+      GROW_VERTEX +
       shader.vertexShader.replace(
         '#include <project_vertex>',
         `vec4 mvPosition = vec4( transformed, 1.0 );
 #ifdef USE_INSTANCING
   mvPosition = instanceMatrix * mvPosition;
+  vec3 inst = ( instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;
+  // Appear: grow out of its own point.
+  mvPosition.xyz = inst + ( mvPosition.xyz - inst ) * growWin( aAppear, uGrowT );
+  // Fall: drift down to the ground, shrinking away at the end.
+  float fallT = aFall.y <= aFall.x ? 0.0 : smoothstep( aFall.x, aFall.y, uGrowT );
+  mvPosition.xyz = inst + ( mvPosition.xyz - inst ) * ( 1.0 - 0.5 * fallT ) * ( 1.0 - smoothstep( 0.85, 1.0, fallT ) );
+  mvPosition.y -= inst.y * fallT * fallT;
+  mvPosition.x += 0.06 * sin( fallT * 7.0 + inst.z * 13.0 ) * fallT;
+  // The plant: from its previous size to now, about its base.
+  float plantS = mix( aGrowBase.w, 1.0, growWin( aGrowWin, uGrowT ) );
+  mvPosition.xyz = aGrowBase.xyz + ( mvPosition.xyz - aGrowBase.xyz ) * plantS;
+  // One soft rise and fade of light on the newest plant (never a flash).
+  vGlow = aGlow * smoothstep( 0.0, ${G.glowUp.toFixed(2)}, uGrowT ) * ( 1.0 - smoothstep( ${G.glowFade[0].toFixed(2)}, ${G.glowFade[1].toFixed(2)}, uGrowT ) );
+#else
+  vGlow = 0.0;
 #endif
 float windH = max( mvPosition.y, 0.0 );
 float windP = uTime + dot( mvPosition.xz, vec2( 0.9, 0.6 ) );
@@ -161,20 +189,46 @@ mvPosition.y += 0.5 * tremble;
 mvPosition = modelViewMatrix * mvPosition;
 gl_Position = projectionMatrix * mvPosition;`,
       )
+    shader.fragmentShader =
+      'uniform vec3 uGlowColor;\nvarying float vGlow;\n' +
+      shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow * 0.6 * uGlowColor;',
+      )
   }
 }
 
+/** Per-instance growth for the entrance (see growShader). */
+interface Grow {
+  /** The plant's base on the ground (it scales about it), and its start scale ÷ final scale. */
+  base: THREE.Vector3
+  s0: number
+  /** Seconds: the plant's scale-up; this instance's appearing; its falling (a leaf or petal). */
+  grow: readonly [number, number]
+  appear: readonly [number, number]
+  fall: readonly [number, number]
+  glow: number
+}
+
+interface Item {
+  m: THREE.Matrix4
+  c: THREE.Color
+  g: Grow
+}
+
 interface Built {
-  segments: { m: THREE.Matrix4; c: THREE.Color }[]
-  leaves: { m: THREE.Matrix4; c: THREE.Color }[]
-  petals: { m: THREE.Matrix4; c: THREE.Color }[]
-  centres: { m: THREE.Matrix4; c: THREE.Color }[]
+  segments: Item[]
+  leaves: Item[]
+  petals: Item[]
+  centres: Item[]
   /** Pick point: the middle of each plant, in world space. */
   mids: THREE.Vector3[]
   tallest: number
 }
 
-/** Every plant's instances, in world space. */
+const NONE = [0, 0] as const
+
+/** Every plant's instances, in world space, at their current age (and how they got there). */
 function buildForest(plants: ForestScenePlant[]): Built {
   const out: Built = { segments: [], leaves: [], petals: [], centres: [], mids: [], tallest: 0.3 }
   const dummy = new THREE.Object3D()
@@ -198,22 +252,44 @@ function buildForest(plants: ForestScenePlant[]): Built {
     visible(to.set(p.to), ink)
     visible(to2.set(p.to2), ink)
     plantColors(p.form.tint, from, to, to2, ink, colors)
-    place.compose(
-      new THREE.Vector3(p.x, 0, p.z),
-      new THREE.Quaternion().setFromAxisAngle(UP, rng() * Math.PI * 2),
-      new THREE.Vector3().setScalar(FOREST.plantScale * p.scale),
-    )
+    const base = new THREE.Vector3(p.x, 0, p.z)
+    place.compose(base, new THREE.Quaternion().setFromAxisAngle(UP, rng() * Math.PI * 2), new THREE.Vector3().setScalar(FOREST.plantScale * p.scale))
+
+    // The entrance: the newest plant rises and glows; the others grow from their previous age.
+    const anim = p.anim
+    const isNew = anim?.kind === 'new'
+    const prevPlan = anim?.kind === 'grow' ? growPlan(anim.prevForm, p.seed) : null
+    const shows = showsIn(plan, p.branching, allowed)
+    const prevShows = prevPlan ? showsIn(prevPlan, p.branching, allowed) : shows
+    /** Was this branch there before the newest trip? */
+    const was = (id: number) => !prevPlan || (sameBranch(prevPlan[id], plan[id]) && prevShows(id))
+    const grow = (appear: readonly [number, number] = NONE, fall: readonly [number, number] = NONE): Grow => ({
+      base,
+      s0: anim?.kind === 'grow' ? anim.scale0 : 1,
+      grow: anim?.kind === 'grow' ? G.othersGrow : NONE,
+      appear,
+      fall,
+      glow: isNew ? 1 : 0,
+    })
+    let top = 0.05
+    const risesAt = (y: number) => {
+      const t0 = G.newIn[0] + (G.newIn[1] - G.newIn[0] - 0.45) * Math.min(1, y / Math.max(0.2, top))
+      return [t0, t0 + 0.45] as const
+    }
 
     // Branches: the grown plant, with only the branches the trip's sound let in.
     const frames: Frame[] = plan.map(newFrame)
     const hasChild = new Uint8Array(plan.length)
-    let top = 0.05
+    const hadChild = new Uint8Array(plan.length)
     for (const b of plan) {
       if (b.parent >= 0 && !frames[b.parent].live) continue
       if (!allowed(b, p.branching)) continue
       placeBranch(b, frames, p.form, p.open, 0)
       frames[b.id].live = true
-      if (b.parent >= 0) hasChild[b.parent] = 1
+      if (b.parent >= 0) {
+        hasChild[b.parent] = 1
+        if (was(b.id)) hadChild[b.parent] = 1
+      }
       along(frames[b.id], 1, pa, tmp)
       if (pa.y > top) top = pa.y
     }
@@ -223,6 +299,7 @@ function buildForest(plants: ForestScenePlant[]): Built {
       if (!fr.live) continue
       const r0 = branchRadius(b) * FOREST.barkScale
       const tipFrac = tipFraction(b, p.form)
+      const sprouts = !was(b.id)
       along(fr, 0, pa, tmp)
       for (let j = 0; j < STEPS; j++) {
         along(fr, (j + 1) / STEPS, pb, tmp)
@@ -231,44 +308,55 @@ function buildForest(plants: ForestScenePlant[]): Built {
         dummy.quaternion.setFromUnitVectors(UP, tmp.copy(pb).sub(pa).normalize())
         dummy.scale.set(r, Math.max(1e-4, pa.distanceTo(pb)), r)
         dummy.updateMatrix()
-        out.segments.push({ m: world(dummy.matrix), c: from.clone().lerp(colors.barkTop, Math.min(1, dummy.position.y / Math.max(0.2, top))) })
+        // A new branch level grows out piece by piece, never pops in.
+        const step = (G.sproutIn[1] - G.sproutIn[0] - 0.6) / STEPS
+        const appear = isNew ? risesAt(dummy.position.y) : sprouts ? ([G.sproutIn[0] + j * step, G.sproutIn[0] + j * step + 0.6] as const) : NONE
+        out.segments.push({ m: world(dummy.matrix), c: from.clone().lerp(colors.barkTop, Math.min(1, dummy.position.y / Math.max(0.2, top))), g: grow(appear) })
         pa.copy(pb)
       }
     }
     if (out.segments.length === segStart) continue
 
-    // Leaves: a few along each side branch, sized by the trip's leaf size.
+    // Leaves: a budget per plant, tips first. When the plant grows past it,
+    // inner leaves fall while new ones open at the new tips (same count).
     if (p.form.leaf !== 'none') {
-      let count = 0
-      for (const b of plan) {
-        if (b.depth === 0 || !frames[b.id].live) continue
-        for (let k = 0; k < FOREST.leavesPerBranch && count < FOREST.leavesPerPlant * p.leafiness; k++) {
-          along(frames[b.id], 0.3 + 0.7 * rng(), pa, pd)
-          dummy.position.copy(pa)
-          dummy.quaternion.setFromUnitVectors(UP, pd)
-          dummy.rotateY(rng() * Math.PI * 2)
-          dummy.rotateZ(0.55)
-          dummy.rotateX(0.5)
-          const s = 0.03 * FOREST.leafScale * (0.7 + 0.5 * rng()) * p.leafSize
-          if (p.form.leaf === 'long') dummy.scale.set(s * 3.4, s * 0.6, 1)
-          else if (p.form.leaf === 'needle') dummy.scale.set(s * 2, s * 0.18, 1)
-          else dummy.scale.set(s * 1.7, s, 1)
-          dummy.updateMatrix()
-          out.leaves.push({ m: world(dummy.matrix), c: rng() < 0.35 ? colors.leafA.clone() : colors.leafB.clone().lerp(to2, rng()) })
-          count++
-        }
+      const cap = Math.round(G.leafCap * p.leafiness)
+      const now = leafSlots(plan, (id) => frames[id].live, cap, G.leavesPerBranch)
+      const before = prevPlan ? leafSlots(prevPlan, (id) => was(id) && frames[id].live, cap, G.leavesPerBranch) : now
+      const swap = leafSwap(before, now)
+      const put = (slot: LeafSlot, g: Grow) => {
+        const lr = mulberry32((p.seed ^ Math.imul(slot.branch + 1, 0x9e3779b1) ^ Math.imul(slot.k + 1, 0x85ebca6b)) >>> 0)
+        along(frames[slot.branch], 0.3 + 0.7 * lr(), pa, pd)
+        dummy.position.copy(pa)
+        dummy.quaternion.setFromUnitVectors(UP, pd)
+        dummy.rotateY(lr() * Math.PI * 2)
+        dummy.rotateZ(0.55)
+        dummy.rotateX(0.5)
+        const s = 0.03 * FOREST.leafScale * (0.7 + 0.5 * lr()) * p.leafSize
+        if (p.form.leaf === 'long') dummy.scale.set(s * 3.4, s * 0.6, 1)
+        else if (p.form.leaf === 'needle') dummy.scale.set(s * 2, s * 0.18, 1)
+        else dummy.scale.set(s * 1.7, s, 1)
+        dummy.updateMatrix()
+        out.leaves.push({ m: world(dummy.matrix), c: lr() < 0.35 ? colors.leafA.clone() : colors.leafB.clone().lerp(to2, lr()), g })
       }
+      for (const slot of swap.stay) put(slot, grow(isNew ? risesAt(0.8 * top) : NONE))
+      for (const slot of swap.fall) put(slot, grow(NONE, G.leafFall))
+      for (const slot of swap.sprout) put(slot, grow(G.leafSprout))
     }
 
-    // Flowers at the tips, open as far as the trip's bloom.
+    // Flowers (or fruit) at the tips, open as far as the trip's bloom. Tips that
+    // grew a new level drop their petals; the new tips flower.
     const open = bloomAt(1, p.bloom)
     if (open > 0.02) {
       const flower = p.form.flower ?? DEFAULT_FLOWER
       const petal = colors.petal.clone()
-      let flowers = 0
-      for (const b of plan) {
-        if (flowers >= FOREST.flowersPerPlant) break
-        if (!frames[b.id].live || hasChild[b.id]) continue
+      const tipsNow = plan.filter((b) => frames[b.id].live && !hasChild[b.id]).slice(0, G.flowerCap)
+      const tipsBefore = prevPlan ? plan.filter((b) => frames[b.id].live && was(b.id) && !hadChild[b.id]).slice(0, G.flowerCap) : tipsNow
+      const nowIds = new Set(tipsNow.map((b) => b.id))
+      const beforeIds = new Set(tipsBefore.map((b) => b.id))
+      const tips = [...tipsNow, ...tipsBefore.filter((b) => !nowIds.has(b.id))]
+      for (const b of tips) {
+        const g = !nowIds.has(b.id) ? grow(NONE, G.leafFall) : !beforeIds.has(b.id) ? grow(G.leafSprout) : grow(isNew ? risesAt(top) : NONE)
         along(frames[b.id], 1, pa, pd)
         const r = 0.05 * FOREST.flowerScale * open
         const turn = (b.id * 1.7) % (Math.PI * 2)
@@ -276,15 +364,14 @@ function buildForest(plants: ForestScenePlant[]): Built {
         if (!fruit) {
           for (let k = 0; k < flower.petals; k++) {
             posePetal(dummy, pa, pd, flower, k, open, turn, 0, r)
-            out.petals.push({ m: world(dummy.matrix), c: petal })
+            out.petals.push({ m: world(dummy.matrix), c: petal, g })
           }
         }
         dummy.position.copy(pa)
         dummy.quaternion.identity()
         dummy.scale.setScalar(Math.max(0.002, r * (fruit ? 0.45 : 0.22)))
         dummy.updateMatrix()
-        out.centres.push({ m: world(dummy.matrix), c: fruit ? colors.fruit.clone() : ink.clone() })
-        flowers++
+        out.centres.push({ m: world(dummy.matrix), c: fruit ? colors.fruit.clone() : ink.clone(), g })
       }
     }
     const height = top * FOREST.plantScale * p.scale
@@ -294,12 +381,28 @@ function buildForest(plants: ForestScenePlant[]): Built {
   return out
 }
 
-function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, items: { m: THREE.Matrix4; c: THREE.Color }[]) {
-  const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, items.length))
+function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, items: Item[]) {
+  const n = Math.max(1, items.length)
+  const baseA = new Float32Array(n * 4)
+  const growA = new Float32Array(n * 2)
+  const appearA = new Float32Array(n * 2)
+  const fallA = new Float32Array(n * 2)
+  const glowA = new Float32Array(n)
+  const mesh = new THREE.InstancedMesh(geo, mat, n)
   items.forEach((it, i) => {
     mesh.setMatrixAt(i, it.m)
     mesh.setColorAt(i, it.c)
+    baseA.set([it.g.base.x, it.g.base.y, it.g.base.z, it.g.s0], i * 4)
+    growA.set(it.g.grow, i * 2)
+    appearA.set(it.g.appear, i * 2)
+    fallA.set(it.g.fall, i * 2)
+    glowA[i] = it.g.glow
   })
+  geo.setAttribute('aGrowBase', new THREE.InstancedBufferAttribute(baseA, 4))
+  geo.setAttribute('aGrowWin', new THREE.InstancedBufferAttribute(growA, 2))
+  geo.setAttribute('aAppear', new THREE.InstancedBufferAttribute(appearA, 2))
+  geo.setAttribute('aFall', new THREE.InstancedBufferAttribute(fallA, 2))
+  geo.setAttribute('aGlow', new THREE.InstancedBufferAttribute(glowA, 1))
   mesh.count = items.length
   mesh.instanceMatrix.needsUpdate = true
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
@@ -349,6 +452,9 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
     uSway: { value: FOREST.sway * motion },
     uFlutterT: { value: 0 },
     uFlutter: { value: FOREST.flutter * motion },
+    // The entrance plays once, and not with reduced motion.
+    uGrowT: { value: !options.reducedMotion && plants.some((p) => p.anim) ? 0 : 1e4 },
+    uGlowColor: { value: ink.clone() },
   }
   const barkTex = barkTexture(rng)
   const leafTex = leafTexture()
@@ -465,8 +571,12 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
   // Camera: orbit (auto, or dragged), zoom between a close look and the whole forest.
   const far = Math.max(2.2, radius * 2.1 + built.tallest)
   const near = Math.max(0.9, built.tallest * 1.2)
-  let orbit = 0.6
-  let dist = Math.min(far, Math.max(near, radius * 0.5 + 1.2))
+  // The entrance starts facing the newest plant (it stands on the forest's edge).
+  const newest = plants.find((p) => p.anim?.kind === 'new')
+  const facing = newest && !options.reducedMotion
+  let orbit = facing ? Math.atan2(newest.z, newest.x) : 0.6
+  // Close enough to see it rise, with the wood behind it.
+  let dist = facing ? Math.min(far, Math.hypot(newest.x, newest.z) + 1.3) : Math.min(far, Math.max(near, radius * 0.5 + 1.2))
   let lastTouch = -Infinity
   let time = 0
   let rise = 0
@@ -550,6 +660,7 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
 
   function draw(dt: number) {
     time += dt
+    if (wind.uGrowT.value < 60) wind.uGrowT.value += dt
     wind.uTime.value += dt * motion * FOREST.swayHz * Math.PI * 2
     wind.uFlutterT.value += dt * motion * Math.min(3, FOREST.flutterHz) * Math.PI * 2
     sunAngle += dt * motion * FOREST.lightTurn

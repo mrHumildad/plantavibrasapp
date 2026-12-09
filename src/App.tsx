@@ -165,7 +165,7 @@ export default function App() {
     return (
       <Aura>
         {mockToggle}
-        <ForestScreen entries={mockHistory ?? history} profile={profile} onHome={goHome} />
+        <ForestScreen entries={mockHistory ?? history} profile={profile} onHome={goHome} replay={mockHistory !== null} />
       </Aura>
     )
   }

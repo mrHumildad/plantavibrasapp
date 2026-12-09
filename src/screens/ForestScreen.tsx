@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import type { Profile } from '../checkin/profile'
 import { forestPlants } from '../forest/forest'
+import { markSeen, readSeen, shouldAnimate } from '../forest/growth'
 import type { HistoryEntry } from '../history/history'
 import { useT } from '../i18n/context'
 
@@ -11,6 +12,8 @@ interface ForestScreenProps {
   entries: HistoryEntry[]
   profile: Profile | null
   onHome: () => void
+  /** Debug (Mock 50): play the entrance every time, and never mark it seen. */
+  replay?: boolean
 }
 
 function when(iso: string, locale: string) {
@@ -21,10 +24,17 @@ function when(iso: string, locale: string) {
  * My forest: every trip the person took stands here as the plant it grew,
  * oldest in the middle. Live 3D; tap a plant to see its trip.
  */
-export function ForestScreen({ entries, profile, onHome }: ForestScreenProps) {
+export function ForestScreen({ entries, profile, onHome, replay = false }: ForestScreenProps) {
   const t = useT()
   const f = t.forest
   const plants = useMemo(() => forestPlants(entries, profile), [entries, profile])
+  // Once per new trip: the newest plant rises and glows, the wood grows to its new age.
+  const newestId = plants[plants.length - 1]?.id
+  const [seen] = useState(readSeen)
+  const entrance = replay || shouldAnimate(newestId, seen, plants.length)
+  useEffect(() => {
+    if (!replay && newestId) markSeen(newestId)
+  }, [replay, newestId])
   const [picked, setPicked] = useState<number | null>(null)
   const [unavailable, setUnavailable] = useState(false)
   const onPick = useCallback((i: number | null) => setPicked(i), [])
@@ -35,7 +45,7 @@ export function ForestScreen({ entries, profile, onHome }: ForestScreenProps) {
     <div className="forest">
       {plants.length > 0 && !unavailable && (
         <Suspense fallback={null}>
-          <ForestCanvas plants={plants} onPick={onPick} onUnavailable={onUnavailable} />
+          <ForestCanvas plants={plants} onPick={onPick} onUnavailable={onUnavailable} entrance={entrance} />
         </Suspense>
       )}
       <header className="forest-top">
