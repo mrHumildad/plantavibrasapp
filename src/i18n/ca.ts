@@ -144,6 +144,7 @@ export const ca: Strings = {
     binauralOnHint: "Amb auriculars. Abans de començar es fa una prova ràpida.",
     binauralOffHint: "Amb altaveu sents un pols monoaural més suau.",
     pickGoal: 'On vols anar?',
+    placeFirst: 'Per continuar, toca el mapa dues vegades: on ets ara i on vols anar.',
     goalTouch: 'Toca el mapa on vols arribar. Arrossega per ajustar.',
     pickWhich: 'Quin punt col·locar',
     to: (dest) => `Cap a: ${dest}`,

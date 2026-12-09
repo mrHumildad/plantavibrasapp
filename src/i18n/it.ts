@@ -144,6 +144,7 @@ export const it: Strings = {
     binauralOnHint: 'Con le cuffie. Prima di iniziare si fa un controllo veloce.',
     binauralOffHint: 'Con l’altoparlante senti un battimento monoaurale più dolce.',
     pickGoal: 'Dove vuoi andare?',
+    placeFirst: 'Per continuare, tocca la mappa due volte: dove sei ora e dove vuoi andare.',
     goalTouch: 'Tocca la mappa dove vuoi arrivare. Trascina per regolare.',
     pickWhich: 'Quale punto posizionare',
     to: (dest) => `Verso: ${dest}`,
