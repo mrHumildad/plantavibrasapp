@@ -287,12 +287,20 @@ export interface VisualOptions {
   garden: GardenForm
 }
 
+/**
+ * The visuals seed for the n-th trip of one check-in: trip 0 keeps the
+ * check-in's seed; later trips of the same check-in grow a different plant.
+ */
+export const tripSeed = (seed: number, tripIndex: number) => (tripIndex <= 0 ? seed : seedFrom(`${seed}|trip${tripIndex}`))
+
 /** The landscape's palette and stars, then the tuner table's look.* knobs. */
 export function visualOptions(result: CheckInResult, profile: Profile | null): VisualOptions {
   const preset = LANDSCAPE_PRESETS[result.answers.landscape]
   const base = { glowCap: 1, maxEventsPerSecond: 3, stars: Boolean(preset.stars) }
   return {
-    seed: profile?.plants !== undefined ? seedFrom(`plants:${profile.plants}`) : seedFrom(result.completedAt),
+    // The check-in's own time always counts: a profile's plants count alone
+    // gave every trip of that person the same seed, so the same plant.
+    seed: profile?.plants !== undefined ? seedFrom(`plants:${profile.plants}|${result.completedAt}`) : seedFrom(result.completedAt),
     palette: preset.palette,
     garden: preset.garden,
     ...wireLook(base, result.answers, profile, WIRING),

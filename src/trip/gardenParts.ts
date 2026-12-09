@@ -62,11 +62,21 @@ export function along(fr: Frame, f: number, outPos: THREE.Vector3, outDir: THREE
   outDir.copy(fr.dir).applyAxisAngle(fr.axis, fr.curve * f).normalize()
 }
 
-/** A unit vector perpendicular to d, turned by `az` around it. */
+const tilt = new THREE.Quaternion()
+
+/**
+ * A unit vector perpendicular to d, turned by `az` around it. Continuous in d:
+ * the horizontal direction at `az` is carried by the shortest turn from UP to
+ * d. (It used to switch reference vectors at |d.y| = 0.9, so a branch whose
+ * parent swayed across that tilt jumped to another side and back: a flicker.)
+ */
 export function sideAxis(d: THREE.Vector3, az: number, out: THREE.Vector3) {
-  e1.crossVectors(d, Math.abs(d.y) < 0.9 ? UP : X).normalize()
-  e2.crossVectors(d, e1).normalize()
-  return out.copy(e1).multiplyScalar(Math.cos(az)).addScaledVector(e2, Math.sin(az)).normalize()
+  e1.set(Math.cos(az), 0, Math.sin(az))
+  e2.copy(d).normalize()
+  tilt.setFromUnitVectors(UP, e2)
+  out.copy(e1).applyQuaternion(tilt)
+  // Remove any rounding left along d.
+  return out.addScaledVector(e2, -out.dot(e2)).normalize()
 }
 
 /**

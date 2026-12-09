@@ -94,3 +94,13 @@ describe('forest', () => {
     }
   })
 })
+
+describe('forest seeds', () => {
+  it('never grows two plants from the same seed, even for one person with a plants count', () => {
+    const entries = makeMockHistory(50)
+    for (const profile of [null, { plants: 3 }]) {
+      const plants = forestPlants(entries, profile)
+      expect(new Set(plants.map((p) => p.seed)).size).toBe(plants.length)
+    }
+  })
+})

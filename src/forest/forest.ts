@@ -17,7 +17,8 @@ import { tripEfficiency } from '../checkin/recheck'
 import type { Profile } from '../checkin/profile'
 import { quadrantOf, type DestinationId, type Quadrant } from '../checkin/scoring'
 import { resultOf, type HistoryEntry, type PlantRecord, type TripRecord } from '../history/history'
-import { buildScapes, visualOptions } from '../scape/personalize'
+import { buildScapes, tripSeed, visualOptions } from '../scape/personalize'
+import { seedFrom } from '../scape/random'
 import type { GardenForm } from '../trip/garden'
 import { visualFromScape } from '../trip/visualMap'
 import type { VisualParams } from '../trip/visualMap'
@@ -67,7 +68,7 @@ function plantOf(entry: HistoryEntry, trip: TripRecord, index: number, profile: 
     id: `${entry.id}#${index}`,
     at: trip.at,
     form: options.garden,
-    seed: stored?.seed ?? options.seed,
+    seed: stored?.seed ?? tripSeed(options.seed, index),
     look,
     from: quadrantOf(start),
     to: quadrantOf(goal),
@@ -87,7 +88,15 @@ function plantOf(entry: HistoryEntry, trip: TripRecord, index: number, profile: 
 export function forestPlants(entries: HistoryEntry[], profile: Profile | null): ForestPlant[] {
   const out: ForestPlant[] = []
   for (const e of entries) e.trips.forEach((t, i) => out.push(plantOf(e, t, i, profile)))
-  return out.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+  out.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+  // Trips saved before 9 Dec 2026 could share a seed (one per person, or per
+  // check-in): give a repeat its own, so no two plants grow the same.
+  const used = new Set<number>()
+  for (const p of out) {
+    if (used.has(p.seed)) p.seed = seedFrom(`${p.seed}|${p.id}`)
+    used.add(p.seed)
+  }
+  return out
 }
 
 /** Golden angle: neighbours on the spiral never line up in rows. */

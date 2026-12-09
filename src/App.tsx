@@ -36,6 +36,7 @@ import {
   personalize,
   tripOptions,
   visualOptions,
+  tripSeed,
 } from './scape/personalize.ts'
 import { seedFrom } from './scape/random.ts'
 import { SoundLab } from './screens/SoundLab.tsx'
@@ -228,7 +229,9 @@ export default function App() {
       ...tripOptions(checkIn, profile),
     })
     const pacerStart = pacerStartFromAnswers(checkIn.answers)
-    const look = visualOptions(checkIn, profile)
+    const base = visualOptions(checkIn, profile)
+    // Each trip of a check-in grows its own plant.
+    const look = { ...base, seed: tripSeed(base.seed, history.find((e) => e.id === entryId)?.trips.length ?? 0) }
     return (
       <ListenScreen
         key={round}

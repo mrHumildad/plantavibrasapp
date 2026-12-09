@@ -86,21 +86,26 @@ export function growPlan(form: GardenForm, seed: number): Branch[] {
       width: Math.max(1, form.thickness),
     },
   ]
+  // The side branches (not the leading shoot) share the full circle: with 3
+  // children the two sides stand opposite, not 120° apart on one side.
+  const sides = children % 2 === 1 ? children - 1 : children
   for (let i = 0; i < branches.length; i++) {
     const p = branches[i]
     if (p.depth + 1 >= depth) continue
+    let side = 0
     for (let k = 0; k < children; k++) {
       if (branches.length >= MAX_BRANCHES) break
       const offset = k - (children - 1) / 2
       const lead = Math.abs(offset) < 0.01
+      const slot = lead ? 0 : side++
       const start = lead ? 1 : 0.5 + 0.45 * rng()
       branches.push({
         id: branches.length,
         parent: p.id,
         depth: p.depth + 1,
         angle: (lead ? 0.05 : Math.abs(offset) * form.angle) * (0.8 + 0.4 * rng()) + (rng() - 0.5) * 0.15,
-        // Sisters spread evenly around the parent, with a little wobble.
-        azimuth: ((k / children) * Math.PI * 2 + p.azimuth + 2.4 + (rng() - 0.5) * 0.6) % (Math.PI * 2),
+        // Side sisters spread evenly around the parent, with a little wobble.
+        azimuth: (((slot / sides) * Math.PI * 2 + p.azimuth + 2.4 + (rng() - 0.5) * 0.6) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2),
         length: p.length * clamp(form.lengthDecay, 0.3, 0.95) * (0.8 + 0.35 * rng()) * (lead ? 1 : 0.9),
         start,
         // A branch starts when its parent's growing tip reaches it.
