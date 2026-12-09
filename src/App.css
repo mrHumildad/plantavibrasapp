@@ -1580,7 +1580,6 @@
 .summary-pick { justify-content: center; }
 .summary-length .toggle-row { justify-content: center; align-items: center; flex-wrap: nowrap; gap: var(--space-4); }
 .summary-length-value { min-width: 6ch; text-align: center; font: var(--text-body); }
-.summary-binaural-hint { margin: 0; text-align: center; color: var(--ink-muted); }
 
 /* ── My forest: the 3D forest fills the screen; title, card and Home float over it. ── */
 .forest {

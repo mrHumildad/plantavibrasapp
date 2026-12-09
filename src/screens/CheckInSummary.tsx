@@ -211,13 +211,9 @@ export function CheckInSummary({ result, onStart, onRedo, onMinutes, onBinaural,
             </button>
           ))}
         </div>
-        <p className="pv-small summary-binaural-hint">{binaural ? t.summary.binauralOnHint : t.summary.binauralOffHint}</p>
       </div>
 
       {eyesClosed && <p className="pv-small">{t.summary.eyesClosed}</p>}
-
-      {/* Vibrate: Continue waits for both points on the map; say so, or it looks broken. */}
-      {!routed && <p className="pv-small summary-place-first" role="status">{t.summary.placeFirst}</p>}
 
       <div className="summary-go">
         <button type="button" className="pv-link" onClick={onRedo}>
