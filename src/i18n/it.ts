@@ -183,6 +183,7 @@ export const it: Strings = {
     garden: 'Giardino',
     visualsAria: (now, next) => `Visual: ${now}. Passa a ${next}`,
     showControls: 'Mostra i controlli',
+    skipIntro: 'Tocca per saltare',
     hideControls: 'Nascondi i controlli',
     play: 'Riproduci',
     pause: 'Pausa',

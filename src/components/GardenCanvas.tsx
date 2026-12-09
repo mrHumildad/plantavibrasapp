@@ -21,6 +21,8 @@ interface GardenCanvasProps {
   subscribeNotes: (listener: (e: NoteEvent) => void) => () => void
   /** WebGL unavailable: the caller falls back to the planets. */
   onUnavailable: () => void
+  /** The seed intro (silent, before the sound): when it was pressed, or null. */
+  seedIntro?: { at: number; reduced: boolean } | null
 }
 
 const TOKEN: Record<Quadrant, string> = {
@@ -36,7 +38,7 @@ function token(name: string, fallback: string) {
 }
 
 /** Full-bleed 3D Garden behind the trip screen: a plant grows through the trip, the camera circles it. */
-export function GardenCanvas({ scape, progress, from, to, playing, seed, look, fallbackForm, subscribeNotes, onUnavailable }: GardenCanvasProps) {
+export function GardenCanvas({ scape, progress, from, to, playing, seed, look, fallbackForm, subscribeNotes, onUnavailable, seedIntro }: GardenCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const gardenRef = useRef<GardenScene | null>(null)
   const form = look?.garden ?? fallbackForm
@@ -92,6 +94,12 @@ export function GardenCanvas({ scape, progress, from, to, playing, seed, look, f
   useEffect(() => {
     gardenRef.current?.setPlaying(playing)
   }, [playing])
+
+  const seedAt = seedIntro?.at ?? null
+  const seedReduced = seedIntro?.reduced ?? false
+  useEffect(() => {
+    gardenRef.current?.setSeed(seedAt, seedReduced)
+  }, [seedAt, seedReduced, form, seed])
 
   return <canvas ref={canvasRef} className="trip-canvas" aria-hidden="true" />
 }

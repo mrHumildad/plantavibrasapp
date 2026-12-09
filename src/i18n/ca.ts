@@ -183,6 +183,7 @@ export const ca: Strings = {
     garden: 'Jardí',
     visualsAria: (now, next) => `Visuals: ${now}. Canvia a ${next}`,
     showControls: 'Mostra els controls',
+    skipIntro: 'Toca per saltar',
     hideControls: 'Amaga els controls',
     play: 'Reprodueix',
     pause: 'Pausa',

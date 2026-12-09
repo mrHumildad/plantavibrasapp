@@ -195,6 +195,7 @@ export const en = {
     garden: 'Garden',
     visualsAria: (now: string, next: string) => `Visuals: ${now}. Switch to ${next}`,
     showControls: 'Show controls',
+    skipIntro: 'Tap to skip',
     hideControls: 'Hide controls',
     play: 'Play',
     pause: 'Pause',

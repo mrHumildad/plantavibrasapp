@@ -53,6 +53,8 @@ export interface SoundCore {
    */
   setHeadphones(connected: boolean): void
   play(): Promise<void>
+  /** From the play gesture, when play() follows a few seconds later (seed intro). Silent. */
+  prepare(): void
   pause(): void
   toggleMute(): void
   setUserGain(db: number): void
@@ -349,6 +351,14 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
     applySnapshot(clock.snapshot())
   }
 
+  function prepare() {
+    engine()
+      .prepare()
+      .catch(() => {
+        // play() reports a real failure when it runs.
+      })
+  }
+
   function finishNow() {
     if (clock.snapshot().state === 'idle') clock.start()
     clock.setDuration(clock.snapshot().elapsedSeconds + 1)
@@ -385,5 +395,6 @@ export function useSoundCore(initialGainDb: number, plan?: SoundPlan): SoundCore
     setTone,
     endSession,
     finishNow,
+    prepare,
   }
 }

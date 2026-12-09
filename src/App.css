@@ -94,6 +94,36 @@
     visibility 0s linear 900ms;
 }
 
+/* The seed intro: the whole screen skips it; a quiet hint fades in (no flashing). */
+.listen-intro-skip {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 0 calc(2.5rem + env(safe-area-inset-bottom));
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.listen-intro-skip span {
+  opacity: 0;
+  animation: listen-intro-hint 1.2s ease 1.5s forwards;
+}
+@keyframes listen-intro-hint {
+  to {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .listen-intro-skip span {
+    animation: none;
+    opacity: 0.45;
+  }
+}
+
 /* The logo breathes slowly (one breath ≈ 6 s); it never flashes. */
 .listen-logo {
   position: fixed;
@@ -967,7 +997,7 @@
   }
 }
 
-.pv-aura-content > :not(.trip-canvas, .trip-vignette, .trip-dim, .listen-logo, .mock-toggle) {
+.pv-aura-content > :not(.trip-canvas, .trip-vignette, .trip-dim, .listen-logo, .listen-intro-skip, .mock-toggle) {
   position: relative;
   z-index: 1;
 }

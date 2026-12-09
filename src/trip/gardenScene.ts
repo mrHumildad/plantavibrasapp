@@ -55,6 +55,8 @@ import {
   plantColors,
   posePetal,
 } from './gardenParts'
+import { seedPose } from './seedIntro'
+import { createSeedMesh } from './seedMesh'
 import { createRateLimiter, MAX_EVENTS_PER_SECOND, MIN_FADE_IN_SECONDS, type VisualParams } from './visualMap'
 
 export interface GardenScene {
@@ -64,6 +66,11 @@ export interface GardenScene {
   setColors(from: string, to: string, ink: string, to2?: string): void
   setPlaying(playing: boolean): void
   note(e: NoteEvent): void
+  /**
+   * The seed intro: performance.now() of the press, or null when there is none
+   * (or it is over). The plant sprouts where the seed went into the soil.
+   */
+  setSeed(startedAtMs: number | null, reduced: boolean): void
   resize(): void
   dispose(): void
 }
@@ -202,6 +209,12 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
   )
   ground.rotation.x = -Math.PI / 2
   scene.add(ground)
+
+  // The seed of the intro (hidden unless setSeed).
+  const seedMesh = createSeedMesh(scene, moteTex)
+  let seedAt: number | null = null
+  let seedReduced = false
+  const seedShell = new THREE.Color()
 
   // A climber's guide line.
   const guideMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.18 })
@@ -547,7 +560,14 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
     // Camera: circles the plant and keeps it all in view (38° lens) as it grows.
     const size = Math.max(plantTop, reach * 1.6, 0.2)
     camRadius += (0.5 + 2.2 * size - camRadius) * Math.min(1, dt * 0.8)
-    camTargetY += (plantTop * 0.48 - camTargetY) * Math.min(1, dt * 0.8)
+    // The seed intro: the seed falls onto the plant's foot; the camera looks a little up to it.
+    let lookY = plantTop * 0.48
+    if (seedAt !== null) {
+      const pose = seedPose((now - seedAt) / 1000, seedReduced)
+      seedMesh.pose(pose)
+      lookY = Math.max(lookY, pose.y * 0.42)
+    }
+    camTargetY += (lookY - camTargetY) * Math.min(1, dt * 0.8)
     camera.position.set(
       Math.cos(orbit) * camRadius,
       camTargetY + camRadius * 0.22 + 0.03 * Math.sin(time * 0.05),
@@ -600,11 +620,17 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
       starMat.color.copy(ink)
       rainMat.color.copy(ink)
       rim.color.copy(to).lerp(ink, 0.3)
+      seedMesh.setColors(seedShell.set(0x8a6a42).lerp(from, 0.12), to)
       // Pollen: pale destination colour; fireflies: the destination colour itself.
       pollenMat.color.copy(night ? to : tint.copy(to).lerp(ink, 0.5))
     },
     setPlaying(p) {
       playing = p
+    },
+    setSeed(at, reduced) {
+      seedAt = at
+      seedReduced = reduced
+      if (at === null) seedMesh.pose(null)
     },
     note(e) {
       if (!playing || !allow(time)) return
@@ -637,6 +663,7 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
     dispose() {
       disposed = true
       cancelAnimationFrame(raf)
+      seedMesh.dispose()
       scene.traverse((o) => {
         const obj = o as THREE.Mesh
         obj.geometry?.dispose()

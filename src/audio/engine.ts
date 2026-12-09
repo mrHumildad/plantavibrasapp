@@ -69,6 +69,11 @@ export interface SoundEngine {
   readonly contextState: AudioContextState | null
   /** Must be called from a user gesture (AS-11). */
   start(mode: PlaybackMode, tone?: Tone): Promise<void>
+  /**
+   * From a user gesture (AS-11), when the sound starts a little later (the
+   * trip's seed intro): wake the audio context and load the worklet. Silent.
+   */
+  prepare(): Promise<void>
   /** Fade out (default 300 ms) and release the chain. */
   stop(fadeSeconds?: number): void
   /** Fade ≤ 300 ms, then suspend the context. Never resumes by itself (AS-7). */
@@ -247,6 +252,13 @@ export function createSoundEngine(options: EngineOptions = {}): SoundEngine {
     rampLayers(1, 0.5)
   }
 
+  async function prepare() {
+    // ensureContext and ctx.resume() run synchronously inside the gesture.
+    const ctx = ensureContext()
+    await resume(ctx)
+    await loadWorklet(ctx)
+  }
+
   async function start(nextMode: PlaybackMode, nextTone: Tone = tone) {
     if (nextMode === 'binaural' && !headphonesVerified) {
       throw new Error('Binaural playback needs headphones detected in this session.')
@@ -370,6 +382,7 @@ export function createSoundEngine(options: EngineOptions = {}): SoundEngine {
       return context?.state ?? null
     },
     start,
+    prepare,
     stop,
     suspend,
     setTone,

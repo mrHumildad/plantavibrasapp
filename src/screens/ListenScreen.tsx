@@ -17,6 +17,7 @@ import type { Scape } from '../scape/scape'
 import { visualFromScape, type VisualParams } from '../trip/visualMap'
 import { detectHeadphones, modeFor, onHeadphonesChange, type Detection } from '../audio/headphoneDetect'
 import { useT } from '../i18n/context'
+import { INTRO_READY, introNext, introSeconds, startsSound, type IntroEvent, type IntroState } from '../trip/seedIntro'
 
 // Three.js is only fetched when the tunnel is chosen.
 const TunnelCanvas = lazy(() => import('../components/TunnelCanvas').then((m) => ({ default: m.TunnelCanvas })))
@@ -155,7 +156,30 @@ export function ListenScreen({
   // playing but the visuals and the immersive view carry on to 0:00.
   const fadingOut = session.state === 'fading'
   const flowing = core.playing || fadingOut
-  const immersive = flowing && controlsHidden && !ended
+  // The seed intro (garden view, first play): silent, the seed falls and the
+  // soil takes it in; then the sound and the clock start (src/trip/seedIntro.ts).
+  const [intro, setIntro] = useState<IntroState>(INTRO_READY)
+  const introRef = useRef<IntroState>(INTRO_READY)
+  const playRef = useRef(core.play)
+  useEffect(() => {
+    playRef.current = core.play
+  })
+  const advanceIntro = useCallback((e: IntroEvent) => {
+    const before = introRef.current
+    const after = introNext(before, e)
+    if (after === before) return
+    introRef.current = after
+    setIntro(after)
+    if (startsSound(before, after)) void playRef.current()
+  }, [])
+  useEffect(() => {
+    if (intro.stage !== 'seed') return
+    const wait = intro.at + introSeconds(intro.reduced) * 1000 - performance.now()
+    const id = setTimeout(() => advanceIntro({ type: 'tick', now: performance.now() }), Math.max(0, wait) + 20)
+    return () => clearTimeout(id)
+  }, [intro, advanceIntro])
+  const seeding = intro.stage === 'seed'
+  const immersive = (flowing || seeding) && controlsHidden && !ended
   const [onlyPlant] = useState(plantOnly)
 
   // Binaural is automatic, no UI (owner's decision, 9 Dec 2026): headphones
@@ -218,6 +242,7 @@ export function ListenScreen({
             fallbackForm={LANDSCAPE_PRESETS.forest.garden}
             subscribeNotes={core.subscribeNotes}
             onUnavailable={tunnelUnavailable}
+            seedIntro={intro.stage === 'seed' ? { at: intro.at, reduced: intro.reduced } : null}
           />
         </Suspense>
       )}
@@ -259,7 +284,14 @@ export function ListenScreen({
                   core.pause()
                 } else {
                   setControlsHidden(true)
-                  void core.play()
+                  if (introRef.current.stage === 'ready' && session.state === 'idle') {
+                    // Garden: the seed falls first; wake the audio now, inside the gesture (AS-11).
+                    const garden = visual === 'garden' && Boolean(route)
+                    if (garden) core.prepare()
+                    advanceIntro({ type: 'press', now: performance.now(), garden, reduced: reducedMotion() })
+                  } else {
+                    void core.play()
+                  }
                 }
               }}
             />
@@ -322,6 +354,11 @@ export function ListenScreen({
         )}
       </main>
 
+      {seeding && (
+        <button type="button" className="listen-intro-skip" onClick={() => advanceIntro({ type: 'skip' })}>
+          <span className="pv-small">{t.trip.skipIntro}</span>
+        </button>
+      )}
       {listenMode && !ended && (
         <button
           type="button"
