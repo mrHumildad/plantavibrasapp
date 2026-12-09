@@ -39,6 +39,16 @@ describe('seed intro: states', () => {
     expect(introNext(INTRO_READY, { type: 'skip' }).stage).toBe('ready')
   })
 
+  it('a still, silent pause after the seed is gone, before the sound', () => {
+    const gone = SEED_INTRO.fallSeconds + SEED_INTRO.absorbSeconds
+    expect(seedPose(gone, false).phase).toBe('done')
+    expect(introSeconds(false) - gone).toBeCloseTo(3)
+    const seed = introNext(INTRO_READY, press(0))
+    expect(introNext(seed, { type: 'tick', now: (gone + 2.9) * 1000 }).stage).toBe('seed')
+    // Skip still works during the pause.
+    expect(introNext(seed, { type: 'skip' }).stage).toBe('sound')
+  })
+
   it('reduced motion: a shorter intro', () => {
     expect(introSeconds(true)).toBeLessThan(introSeconds(false))
     expect(introSeconds(false)).toBeGreaterThanOrEqual(5)

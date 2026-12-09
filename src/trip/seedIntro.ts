@@ -1,7 +1,8 @@
 /**
  * The seed intro (src/wiring/seedIntro.ts): pure timeline and states.
  *
- *   ready ── play (garden) ──▶ seed: silent, the seed falls, lands, sinks
+ *   ready ── play (garden) ──▶ seed: silent, the seed falls, lands, sinks,
+ *                                 then a still pause
  *     │                          │ (end of the timeline, or a tap: skip)
  *     └── play (other views) ──▶ sound: the session clock and the sound start,
  *                                       the plant sprouts (progress from 0)
@@ -23,7 +24,7 @@ export const INTRO_READY: IntroState = { stage: 'ready' }
 /** Seconds from the press to the sound. */
 export function introSeconds(reduced: boolean): number {
   const t = reduced ? S.reduced : S
-  return t.fallSeconds + t.absorbSeconds
+  return t.fallSeconds + t.absorbSeconds + t.pauseSeconds
 }
 
 export function introNext(state: IntroState, e: IntroEvent): IntroState {

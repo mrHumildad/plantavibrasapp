@@ -7,11 +7,16 @@
  */
 
 export const SEED_INTRO = {
-  /** Seconds the seed falls, then sinks into the soil. Sound starts after both. */
-  fallSeconds: 6,
+  /**
+   * Seconds the seed falls, sinks into the soil, then a still, silent pause;
+   * the sound starts after all three (owner, 9 Dec: "fall a bit faster, pause
+   * 3 sec before sprout").
+   */
+  fallSeconds: 4.2,
   absorbSeconds: 1.8,
+  pauseSeconds: 3,
   /** prefers-reduced-motion: shorter, no spin, no sway. */
-  reduced: { fallSeconds: 2.5, absorbSeconds: 0.8 },
+  reduced: { fallSeconds: 2, absorbSeconds: 0.8, pauseSeconds: 1.5 },
   /** Start height above the soil (the young plant's view is ~0.6 tall). */
   startHeight: 0.62,
   /** Seed radius; it is taller than wide by `stretch`. */
