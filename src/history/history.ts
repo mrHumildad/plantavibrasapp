@@ -251,19 +251,6 @@ export function setEntryMinutes(
   )
 }
 
-/** The binaural switch on the summary: headphones (binaural, after the check) or speaker. */
-export function setEntryListening(
-  entries: HistoryEntry[],
-  id: string,
-  listening: CheckInAnswers['listening'],
-  store: KeyValueStore | null = browserStore(),
-): HistoryEntry[] {
-  return save(
-    entries.map((e) => (e.id === id ? { ...e, answers: { ...e.answers, listening } } : e)),
-    store,
-  )
-}
-
 /** Where the person was after this check-in's latest trip. */
 export function setLastTripAfter(
   entries: HistoryEntry[],

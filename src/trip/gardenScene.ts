@@ -5,7 +5,8 @@
  * - Branches: tapered tubes with a procedural bark texture, tinted from the
  *   start colour at the ground to the destination colour at the tips.
  * - Leaves: textured (veins, soft edge), one per pad note at the height that
- *   matches the note; they unfurl over gardenLeafFade (≥ 0.4 s), at most
+ *   matches the note (short spines on a leafless desert plant); they unfurl
+ *   over gardenLeafFade (≥ 0.4 s), at most
  *   maxEventsPerSecond (≤ 3) a second.
  * - Flowers: five soft petals per tip, opening through the arrival.
  * - Wind: a slow sway (gardenSway) plus a small tremble of leaves, petals and
@@ -427,7 +428,7 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
       if (l.dying !== undefined && time - l.dying > LEAF_FADE_OUT) leaves.splice(i, 1)
     }
     let li = 0
-    if (form.leaf !== 'none') {
+    {
       for (const l of leaves) {
         const fr = frames[l.branch]
         if (!fr.live || li >= MAX_LEAVES) continue
@@ -442,6 +443,8 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
         dummy.rotateX(0.5 + flutter * Math.sin(flutterPhase + l.az * 7))
         if (form.leaf === 'long') dummy.scale.set(s * 3.4, s * 0.6, 1)
         else if (form.leaf === 'needle') dummy.scale.set(s * 2, s * 0.18, 1)
+        // A leafless (desert) plant answers its notes with short spines.
+        else if (form.leaf === 'none') dummy.scale.set(s * 1.1, s * 0.14, 1)
         else dummy.scale.set(s * 1.7, s, 1)
         dummy.updateMatrix()
         leafMesh.setMatrixAt(li, dummy.matrix)
@@ -604,7 +607,7 @@ export function createGardenScene(canvas: HTMLCanvasElement, options: GardenOpti
       playing = p
     },
     note(e) {
-      if (!playing || form.leaf === 'none' || !allow(time)) return
+      if (!playing || !allow(time)) return
       const range = Math.max(1, e.high - e.low)
       const id = leafBranch(heights.slice(0, heightCount), Math.min(1, Math.max(0, (e.midi - e.low) / range)))
       if (id === null) return

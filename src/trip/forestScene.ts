@@ -369,7 +369,7 @@ function buildForest(plants: ForestScenePlant[]): Built {
         dummy.rotateY(lr() * Math.PI * 2)
         dummy.rotateZ(0.55)
         dummy.rotateX(0.5)
-        const s = 0.03 * FOREST.leafScale * (0.7 + 0.5 * lr()) * (look ? look.leafSize * TREES.leafScale : p.leafSize)
+        const s = 0.03 * FOREST.leafScale * (0.7 + 0.5 * lr()) * (look ? look.leafSize * TREES.leafScale * Math.sqrt(p.leafSize) : p.leafSize)
         if (p.form.leaf === 'long') dummy.scale.set(s * 3.4, s * 0.6, 1)
         else if (p.form.leaf === 'needle') dummy.scale.set(s * 2, s * 0.18, 1)
         else if (p.form.leaf === 'fan') dummy.scale.set(s * 1.5, s * 1.4, 1)

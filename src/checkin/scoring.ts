@@ -246,8 +246,6 @@ export function withRoute(result: CheckInResult, start: AffectPoint, goal: Affec
   }
 }
 
-export const usesHeadphones = (a: Pick<CheckInAnswers, 'listening'>) => a.listening === 'headphones'
-
 /**
  * Score a check-in. The tuner table's start.* and B.landscape lines
  * (src/wiring/tuners.ts) then shift the start point and pick B's landscape;

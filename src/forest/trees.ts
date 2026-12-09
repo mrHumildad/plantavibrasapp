@@ -71,3 +71,13 @@ export function treeForm(type: TreeType, bush: GardenForm): GardenForm {
     flower: { petals: look.petals, shape: look.shape, fruit: look.fruit },
   }
 }
+
+/**
+ * A tree keeps the music of the trip that grew its plant: flowers open as far
+ * as the bush's (gardenBloom), crowns spread a little with gardenOpen. Every
+ * branch shows (a tree is the plant fully grown); leaf size and leaf count
+ * follow the plant in forestScene (leafSize, leafiness).
+ */
+export function treeLookFrom(bush: { open: number; bloom: number }): { branching: number; open: number; bloom: number } {
+  return { branching: 1, open: 1 + 0.3 * (bush.open - 1), bloom: bush.bloom }
+}

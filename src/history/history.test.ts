@@ -9,7 +9,6 @@ import {
   HISTORY_KEY,
   HISTORY_MAX_ENTRIES,
   loadHistory,
-  setEntryListening,
   moodChanges,
   resultOf,
   setLastTripAfter,
@@ -59,14 +58,6 @@ describe('history', () => {
     const store = memoryStore()
     addCheckIn([], scoreCheckIn({ ...answers, breathTapBpm: 11.4 }, new Date('2026-12-01T10:00:00.000Z')), store)
     expect(loadHistory(store)[0].answers.breathTapBpm).toBe(11.4)
-  })
-
-  it('saves the binaural switch on the check-in', () => {
-    const store = memoryStore()
-    const r = scoreCheckIn({ ...answers, listening: 'speaker' }, new Date('2026-12-01T10:00:00.000Z'))
-    const list = addCheckIn([], r, store)
-    setEntryListening(list, r.completedAt, 'headphones', store)
-    expect(loadHistory(store)[0].answers.listening).toBe('headphones')
   })
 
   it('drops the recurring-dream text that check-ins saved briefly on 4 Dec 2026', () => {

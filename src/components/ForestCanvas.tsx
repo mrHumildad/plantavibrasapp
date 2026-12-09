@@ -3,7 +3,7 @@ import type { Quadrant } from '../checkin/scoring'
 import type { ForestPlant } from '../forest/forest'
 import { createForestScene, type ForestScenePlant } from '../trip/forestScene'
 import { forestLayout, formAtAge } from '../forest/growth'
-import { bushSizeAt, groundSizeAt, isTreeAt, treeFate, treeForm, treeSizeAt } from '../forest/trees'
+import { bushSizeAt, groundSizeAt, isTreeAt, treeFate, treeForm, treeLookFrom, treeSizeAt } from '../forest/trees'
 
 interface ForestCanvasProps {
   plants: ForestPlant[]
@@ -92,10 +92,8 @@ export function ForestCanvas({ plants, onPick, onUnavailable, entrance }: Forest
         accent: token('--tense', '#e0566a'),
         pick: i,
         seed: (p.seed ^ 0x7ee) >>> 0,
-        // Every branch of a tree shows; leaves by the plant's music, flowers fully open.
-        branching: 1,
-        open: 1,
-        bloom: 1,
+        // Every branch shows; flowers, spread, leaf size and count follow the plant's music.
+        ...treeLookFrom(drawn[i]),
         scale: p.scale * size,
         anim: !entrance ? undefined : was ? { kind: 'grow', scale0: treeSizeAt(fate, p.prevAge) / size, prevForm: form } : { kind: 'rise' },
       })
