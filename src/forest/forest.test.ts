@@ -3,7 +3,7 @@ import { scoreCheckIn, type CheckInAnswers } from '../checkin/scoring'
 import { addCheckIn, addTrip, HISTORY_KEY, loadHistory, parsePlant, type HistoryEntry } from '../history/history'
 import { makeMockHistory } from '../history/mockHistory'
 import { VISUALS } from '../wiring/visuals'
-import { forestPlants, forestRadius, forestSpot } from './forest'
+import { forestAir, forestPlants, forestRadius, forestSpot } from './forest'
 
 function memoryStore() {
   const data = new Map<string, string>()
@@ -73,6 +73,20 @@ describe('forest', () => {
     expect(within(a.look.open, 'gardenOpen')).toBe(true)
     expect(within(a.look.bloom, 'gardenBloom')).toBe(true)
     expect(within(a.look.leafSize, 'gardenLeafSize')).toBe(true)
+  })
+
+  it('takes its mist from the newest trip, in the safe ranges', () => {
+    expect(forestAir([entry([])], null)).toBeNull()
+    const older = entry([{ at: '2026-12-01T10:12:00.000Z' }])
+    const newer: HistoryEntry = { id: '2026-12-02T10:00:00.000Z', answers: { ...answers, destination: 'sleep' }, trips: [{ at: '2026-12-02T10:12:00.000Z' }] }
+    const air = forestAir([older, newer], null)!
+    expect(forestAir([newer, older], null)).toEqual(air)
+    expect(forestAir([newer], null)).toEqual(air)
+    for (const [k, v] of Object.entries(air)) {
+      const { min, max } = VISUALS[k as keyof typeof VISUALS]
+      expect(v, k).toBeGreaterThanOrEqual(min)
+      expect(v, k).toBeLessThanOrEqual(max)
+    }
   })
 
   it('makes a forest from Mock 50, oldest first', () => {

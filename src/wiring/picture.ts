@@ -157,4 +157,18 @@ export const PICTURE: Picture = {
   // ✱ Brighter pad, brighter light; longer notes, a slower sun.
   gardenLight: [{ from: 'pad.brightnessHz', set: [[300, 0.75], [6000, 1.4]] }],
   gardenLightTurn: [{ from: 'pad.noteSeconds', set: [[3, 0.04], [20, 0.01]] }],
+
+  /* ── My forest: ground mist, from the newest trip's destination sound ─── */
+
+  // ✱ Darker pad, thicker mist; more rain, thicker still.
+  forestMist: [
+    { from: 'pad.brightnessHz', set: [[700, 0.5], [4000, 0.2]] },
+    { from: 'rain.level', plus: [[0, 0], [0.8, 0.15]] },
+  ],
+
+  // ✱ More wind in the rain, the mist drifts faster.
+  forestMistDrift: [{ from: 'rain.flow', set: [[0, 0.002], [1, 0.012]] }],
+
+  // ✱ Brighter pad, more sunlight in the mist.
+  forestMistGlow: [{ from: 'pad.brightnessHz', set: [[700, 0.2], [4000, 0.6]] }],
 }

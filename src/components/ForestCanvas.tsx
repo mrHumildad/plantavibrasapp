@@ -2,11 +2,14 @@ import { useEffect, useRef } from 'react'
 import type { Quadrant } from '../checkin/scoring'
 import type { ForestPlant } from '../forest/forest'
 import { createForestScene, type ForestScenePlant } from '../trip/forestScene'
+import type { ForestAir } from '../trip/mist'
 import { forestLayout, formAtAge } from '../forest/growth'
 import { bushSizeAt, groundSizeAt, isTreeAt, treeFate, treeForm, treeLookFrom, treeSizeAt } from '../forest/trees'
 
 interface ForestCanvasProps {
   plants: ForestPlant[]
+  /** The mist, from the newest trip's sound (null: none). */
+  air: ForestAir | null
   /** A tap on a plant (its index in `plants`), or null on empty ground. */
   onPick: (index: number | null) => void
   /** WebGL unavailable: the caller shows a message instead. */
@@ -31,7 +34,7 @@ function token(name: string, fallback: string) {
 }
 
 /** Full-bleed 3D forest: every trip's plant on one ground, in one WebGL canvas. */
-export function ForestCanvas({ plants, onPick, onUnavailable, entrance }: ForestCanvasProps) {
+export function ForestCanvas({ plants, air, onPick, onUnavailable, entrance }: ForestCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // The latest callbacks, without rebuilding the forest when they change.
   const pickRef = useRef(onPick)
@@ -103,6 +106,7 @@ export function ForestCanvas({ plants, onPick, onUnavailable, entrance }: Forest
       forest = createForestScene(canvas, {
         plants: drawn,
         radius: layout.radius,
+        air,
         reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         onPick: (i) => pickRef.current(i),
       })
@@ -116,7 +120,7 @@ export function ForestCanvas({ plants, onPick, onUnavailable, entrance }: Forest
       ro.disconnect()
       forest.dispose()
     }
-  }, [plants, entrance])
+  }, [plants, air, entrance])
 
   return <canvas ref={canvasRef} className="forest-canvas" aria-hidden="true" />
 }

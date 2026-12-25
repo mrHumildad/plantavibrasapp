@@ -21,6 +21,7 @@ import { buildScapes, pacerStartFromAnswers, tripSeed, visualOptions } from '../
 import { seedFrom } from '../scape/random'
 import type { GardenForm } from '../trip/garden'
 import { visualFromScape } from '../trip/visualMap'
+import type { ForestAir } from '../trip/mist'
 import { plantForm } from '../trip/plantForm'
 import { forestAges, playedMinutes } from './growth'
 import { leafiness, plannedShape, playedScale, type TripShape } from '../trip/tripShape'
@@ -129,6 +130,17 @@ export function forestPlants(entries: HistoryEntry[], profile: Profile | null): 
     p.prevAge = before[i] ?? 0
   })
   return out
+}
+
+/** The forest's mist: the picture values of the newest trip's destination sound B. */
+export function forestAir(entries: HistoryEntry[], profile: Profile | null): ForestAir | null {
+  let newest: { entry: HistoryEntry; at: string } | null = null
+  for (const entry of entries) {
+    for (const { at } of entry.trips) if (!newest || at > newest.at) newest = { entry, at }
+  }
+  if (!newest) return null
+  const { forestMist, forestMistDrift, forestMistGlow } = visualFromScape(buildScapes(resultOf(newest.entry), profile).b)
+  return { forestMist, forestMistDrift, forestMistGlow }
 }
 
 /** Golden angle: neighbours on the spiral never line up in rows. */

@@ -6,7 +6,8 @@
  * clamped to it. The ranges keep the visuals calm (nothing flashes more than
  * 3 times a second, slow waves only).
  *
- * Three views share these values: Planets (2D), Tunnel (3D) and Garden (3D).
+ * Four views share these values: Planets (2D), Tunnel (3D), Garden (3D) and
+ * My forest (3D; only its mist).
  */
 
 export const VISUALS = {
@@ -56,6 +57,11 @@ export const VISUALS = {
   gardenPollenDrift: { min: 0.005, max: 0.08, what: 'Garden: how fast the pollen drifts, plant heights a second.' },
   gardenLight: { min: 0.6, max: 1.6, what: 'Garden: strength of the light on the plant.' },
   gardenLightTurn: { min: 0, max: 0.05, what: 'Garden: how fast the sun circles the plant, radians a second.' },
+
+  /* ── My forest (follows the newest trip’s destination sound) ──────────── */
+  forestMist: { min: 0, max: 0.7, what: 'My forest: thickness of the ground mist (0 none).' },
+  forestMistDrift: { min: 0.001, max: 0.02, what: 'My forest: how fast the mist drifts, mist patterns a second (slow only).' },
+  forestMistGlow: { min: 0, max: 0.8, what: 'My forest: how much the sun lights the mist on its side.' },
 } as const
 
 export type VisualKey = keyof typeof VISUALS
