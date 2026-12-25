@@ -20,12 +20,14 @@
  * - Particles, as in the trip: rain streaks falling through the forest and
  *   pollen drifting up; on a night sky (the newest plant's landscape) no rain
  *   but still stars and fireflies that glow slowly.
+ * - Mist: thin layers drifting near the ground, lit from the sun's side
+ *   (mist.ts); its values follow the newest trip's sound (picture.ts forestMist…).
  * - Camera: circles the forest slowly; drag to turn, pinch or wheel to come
  *   closer. A tap on a plant reports which one (onPick).
  * - Battery: at most 30 frames a second, nothing drawn while the page is
  *   hidden, lower resolution on weak devices.
  *
- * The forest has no live sound, so its motion is a fixed, gentle drift
+ * The forest has no live sound, so the rest of its motion is a fixed, gentle drift
  * (FOREST below). Nothing flashes.
  */
 
@@ -34,6 +36,7 @@ import { TREE_LOOKS, TREES } from '../wiring/trees'
 import { mulberry32 } from '../scape/random'
 import { FOREST_GROWTH as G } from '../wiring/forestGrowth'
 import { leafSlots, leafSwap, sameBranch, showsIn, type LeafSlot } from '../forest/growth'
+import { createMist, type ForestAir } from './mist'
 import { type TreeType, allowed, bloomAt, growPlan, type GardenForm } from './garden'
 import {
   along,
@@ -91,6 +94,8 @@ export interface ForestSceneOptions {
   plants: ForestScenePlant[]
   /** Radius of the ground the plants stand on. */
   radius: number
+  /** The mist (null: none). */
+  air: ForestAir | null
   reducedMotion: boolean
   /** A tap on a plant: its index, or null for a tap on empty ground. */
   onPick?: (index: number | null) => void
@@ -533,7 +538,15 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
     new THREE.MeshStandardMaterial({ map: groundTex, transparent: true, depthWrite: false, roughness: 1 }),
   )
   ground.rotation.x = -Math.PI / 2
+  ground.renderOrder = -2 // under the mist
   scene.add(ground)
+
+  // Its own random numbers: the rain and pollen stay where they were.
+  const mist = options.air && options.air.forestMist > 0
+    ? createMist({ air: options.air, radius, tallest: built.tallest, motion, layers: lowPower ? 3 : 5, rng: mulberry32(0x3157) })
+    : null
+  const mistColor = new THREE.Color()
+  if (mist) scene.add(mist.mesh)
 
   const particleScale = lowPower ? 0.5 : 1
   const height = built.tallest * 1.6 + 0.4
@@ -756,6 +769,7 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
     sun.color.copy(ink).lerp(tint, 0.2)
     sun.intensity = 1.3 * FOREST.light
     sun.position.set(Math.cos(sunAngle) * 6, 6 + Math.sin(sunAngle * 0.7), Math.sin(sunAngle) * 6)
+    mist?.update(dt, sun.position, mistColor.copy(ink).lerp(tint, 0.45))
     rim.intensity = 0.9 * FOREST.light
     rim.position.set(-Math.cos(orbit) * 6, built.tallest + 1.5, -Math.sin(orbit) * 6)
 
@@ -810,6 +824,7 @@ export function createForestScene(canvas: HTMLCanvasElement, options: ForestScen
         const mat = obj.material as THREE.Material | THREE.Material[] | undefined
         for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) m.dispose()
       })
+      mist?.dispose()
       for (const t of [barkTex, leafTex, petalTex, moteTex, groundTex]) t.dispose()
       renderer.dispose()
     },

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import type { Profile } from '../checkin/profile'
-import { forestPlants } from '../forest/forest'
+import { forestAir, forestPlants } from '../forest/forest'
 import { markSeen, readSeen, shouldAnimate } from '../forest/growth'
 import type { HistoryEntry } from '../history/history'
 import { useT } from '../i18n/context'
@@ -28,6 +28,7 @@ export function ForestScreen({ entries, profile, onHome, replay = false }: Fores
   const t = useT()
   const f = t.forest
   const plants = useMemo(() => forestPlants(entries, profile), [entries, profile])
+  const air = useMemo(() => forestAir(entries, profile), [entries, profile])
   // Once per new trip: the newest plant rises and glows, the wood grows to its new age.
   const newestId = plants[plants.length - 1]?.id
   const [seen] = useState(readSeen)
@@ -45,7 +46,7 @@ export function ForestScreen({ entries, profile, onHome, replay = false }: Fores
     <div className="forest">
       {plants.length > 0 && !unavailable && (
         <Suspense fallback={null}>
-          <ForestCanvas plants={plants} onPick={onPick} onUnavailable={onUnavailable} entrance={entrance} />
+          <ForestCanvas plants={plants} air={air} onPick={onPick} onUnavailable={onUnavailable} entrance={entrance} />
         </Suspense>
       )}
       <header className="forest-top">
