@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { scoreCheckIn, type CheckInAnswers } from '../checkin/scoring'
+import { DESTINATION_IDS, DESTINATIONS, scoreCheckIn, withRoute, type CheckInAnswers } from '../checkin/scoring'
 import { addCheckIn, addTrip, HISTORY_KEY, loadHistory, parsePlant, type HistoryEntry } from '../history/history'
 import { makeMockHistory } from '../history/mockHistory'
+import { pacerStartFromAnswers, tripSeed, visualOptions } from '../scape/personalize'
+import { plantForm } from '../trip/plantForm'
+import { plannedShape } from '../trip/tripShape'
 import { VISUALS } from '../wiring/visuals'
 import { forestAir, forestPlants, forestRadius, forestSpot } from './forest'
 
@@ -73,6 +76,35 @@ describe('forest', () => {
     expect(within(a.look.open, 'gardenOpen')).toBe(true)
     expect(within(a.look.bloom, 'gardenBloom')).toBe(true)
     expect(within(a.look.leafSize, 'gardenLeafSize')).toBe(true)
+  })
+
+  it('shows the plant the trip grew, also when Vibrate picked another goal on the map', () => {
+    // As App.tsx builds the trip's plant.
+    const checkIn = scoreCheckIn(answers, new Date('2026-12-01T10:00:00.000Z'))
+    for (const id of DESTINATION_IDS) {
+      const goal = DESTINATIONS[id]
+      const start = { valence: -0.4, arousal: 0.3 }
+      const routed = withRoute(checkIn, start, goal)
+      const seed = tripSeed(visualOptions(routed, null).seed, 0)
+      const shape = plannedShape(start, goal, answers.minutes, pacerStartFromAnswers(answers))
+      const grown = plantForm(routed, null, seed, shape)
+      const store = memoryStore()
+      let h = addCheckIn([], checkIn, store)
+      h = addTrip(h, checkIn.completedAt, new Date('2026-12-01T10:12:00.000Z'), store, { start, goal }, { ...plant, seed, shape })
+      const [shown] = forestPlants(loadHistory(store), null)
+      expect(shown.destination, id).toBe(id)
+      expect(shown.seed, id).toBe(seed)
+      expect(shown.form, id).toEqual(grown)
+      expect(h[0].answers.destination).toBe('calm')
+    }
+  })
+
+  it('takes its mist from the goal picked on the map, when the newest trip had one', () => {
+    const at = '2026-12-01T10:12:00.000Z'
+    const route = { start: { valence: -0.4, arousal: 0.3 }, goal: DESTINATIONS.sleep }
+    const picked = forestAir([entry([{ at, ...route }])], null)
+    const tuned = forestAir([{ ...entry([{ at, ...route }]), answers: { ...answers, destination: 'sleep' } }], null)
+    expect(picked).toEqual(tuned)
   })
 
   it('takes its mist from the newest trip, in the safe ranges', () => {
