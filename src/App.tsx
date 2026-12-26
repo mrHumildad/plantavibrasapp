@@ -43,6 +43,7 @@ import { plannedShape } from './trip/tripShape.ts'
 import { SoundLab } from './screens/SoundLab.tsx'
 import { LangToggle } from './i18n/i18n.tsx'
 import { useT } from './i18n/context.ts'
+import { usePlayUpdate } from './update/usePlayUpdate.ts'
 import './App.css'
 
 type Stage = 'home' | 'lab' | 'forest' | 'tune' | 'summary' | 'trip' | 'recheck'
@@ -77,6 +78,8 @@ const MOCKS: { label: string; make: () => HistoryEntry[] | null }[] = [
 
 export default function App() {
   const t = useT()
+  // A new version on Google Play: a notice on the menu only, never during a trip.
+  const update = usePlayUpdate()
 
   // Subtle tactile tic on every enabled button click across the app.
   useEffect(() => {
@@ -230,6 +233,7 @@ export default function App() {
           onVibrate={() => vibrate()}
           onLab={() => setStage('lab')}
           onForest={() => setStage('forest')}
+          update={update}
           topBar={
             <header className="home-top">
               <span className="home-meta">

@@ -24,6 +24,11 @@ export const ca: Strings = {
     lab: 'Laboratori',
     forest: 'El meu bosc',
     privacy: 'Privacitat',
+    updateAvailable: 'Hi ha una versió nova',
+    updateStart: 'Actualitza',
+    updateDownloading: "S'està baixant la versió nova…",
+    updateReady: 'La versió nova està a punt',
+    updateRestart: 'Reinicia',
   },
 
   common: {

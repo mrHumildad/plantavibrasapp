@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { playLogoChord, type LogoChordPlayback } from '../audio/uiSounds'
 import { useT } from '../i18n/context'
+import type { UpdateStatus } from '../update/playUpdate'
 
 /** How long the splash breathes before settling into the menu (tap skips). */
 export const SPLASH_MS = 2800
@@ -17,6 +18,8 @@ interface HomeScreenProps {
   onLab: () => void
   onForest: () => void
   topBar: ReactNode
+  /** A new version on Google Play (src/update/): offered, downloading or ready to restart into. */
+  update?: { status: UpdateStatus; start: () => void; install: () => void }
 }
 
 /**
@@ -25,7 +28,7 @@ interface HomeScreenProps {
  * so the change is one continuous movement rather than a cut.
  * The breath is a slow scale and glow (≈ 15/min, no flashes, ≤ 3 Hz rule).
  */
-export function HomeScreen({ splash, onSplashDone, gate, onTune, onVibrate, onLab, onForest, topBar }: HomeScreenProps) {
+export function HomeScreen({ splash, onSplashDone, gate, onTune, onVibrate, onLab, onForest, topBar, update }: HomeScreenProps) {
   const [settled, setSettled] = useState(!splash)
   const chordRef = useRef<LogoChordPlayback | null>(null)
   const chordPlayedRef = useRef(false)
@@ -109,6 +112,18 @@ export function HomeScreen({ splash, onSplashDone, gate, onTune, onVibrate, onLa
               {t.home.lab}
             </button>
           </nav>
+          <div className="home-update" role="status">
+            {settled && update && update.status !== 'none' && (
+              <p className="pv-small home-update-note">
+                {update.status === 'available' ? t.home.updateAvailable : update.status === 'ready' ? t.home.updateReady : t.home.updateDownloading}
+                {update.status !== 'downloading' && (
+                  <button type="button" className="pv-link" onClick={update.status === 'ready' ? update.install : update.start}>
+                    {update.status === 'ready' ? t.home.updateRestart : t.home.updateStart}
+                  </button>
+                )}
+              </p>
+            )}
+          </div>
         </main>
       )}
     </div>

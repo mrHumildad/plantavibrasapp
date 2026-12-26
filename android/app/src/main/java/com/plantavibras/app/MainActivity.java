@@ -18,6 +18,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // Local plugin: headphones as the audio output (skips the left/right check).
         registerPlugin(HeadphoneDetectPlugin.class);
+        // Local plugin: new versions from Google Play (the notice on the menu).
+        registerPlugin(PlayUpdatePlugin.class);
         super.onCreate(savedInstanceState);
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false);

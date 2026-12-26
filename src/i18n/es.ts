@@ -24,6 +24,11 @@ export const es: Strings = {
     lab: 'Laboratorio',
     forest: 'Mi bosque',
     privacy: 'Privacidad',
+    updateAvailable: 'Hay una versión nueva',
+    updateStart: 'Actualizar',
+    updateDownloading: 'Descargando la versión nueva…',
+    updateReady: 'La versión nueva está lista',
+    updateRestart: 'Reiniciar',
   },
 
   common: {

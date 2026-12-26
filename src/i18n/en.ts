@@ -26,6 +26,11 @@ export const en = {
     lab: 'Lab',
     forest: 'My forest',
     privacy: 'Privacy',
+    updateAvailable: 'New version available',
+    updateStart: 'Update',
+    updateDownloading: 'Downloading the new version…',
+    updateReady: 'New version ready',
+    updateRestart: 'Restart',
   },
 
   common: {

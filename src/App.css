@@ -1254,6 +1254,20 @@
   background: rgb(var(--btn-c) / 0.18);
 }
 
+/* New version on Google Play: one quiet line under the menu. */
+.home-update:empty { display: none; }
+.home-update-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 var(--space-3);
+  margin: 0;
+  text-align: center;
+  animation: home-fade-in 700ms ease both;
+}
+.home-update-note .pv-link { min-height: 44px; }
+
 /* --mark-edge carries the Day offset shadow (components.css) through the breath. */
 @keyframes home-breathe {
   0% { transform: scale(0.9); filter: var(--mark-edge, drop-shadow(0 0 0 transparent)) drop-shadow(0 0 0 transparent); opacity: 0.85; }
