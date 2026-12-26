@@ -15,7 +15,7 @@
 import type { AffectPoint } from '../audio/tone'
 import { tripEfficiency } from '../checkin/recheck'
 import type { Profile } from '../checkin/profile'
-import { quadrantOf, type CheckInResult, type DestinationId, type Quadrant } from '../checkin/scoring'
+import { quadrantOf, withRoute, type CheckInResult, type DestinationId, type Quadrant } from '../checkin/scoring'
 import { resultOf, type HistoryEntry, type PlantRecord, type TripRecord } from '../history/history'
 import { buildScapes, pacerStartFromAnswers, tripSeed, visualOptions } from '../scape/personalize'
 import { seedFrom } from '../scape/random'
@@ -68,11 +68,20 @@ export function plantLookFrom(v: Pick<VisualParams, 'gardenBranching' | 'gardenO
   return { branching: v.gardenBranching, open: v.gardenOpen, bloom: v.gardenBloom, leafSize: v.gardenLeafSize }
 }
 
-function plantOf(entry: HistoryEntry, trip: TripRecord, index: number, profile: Profile | null): ForestPlant {
+/**
+ * The check-in as this trip used it. A Vibrate trip has its own start and goal
+ * (picked on the map), and its plant and sound grew for those, not for the
+ * check-in's destination.
+ */
+const resultOfTrip = (entry: HistoryEntry, trip: TripRecord): CheckInResult => {
   const result = resultOf(entry)
+  return trip.start && trip.goal ? withRoute(result, trip.start, trip.goal) : result
+}
+
+function plantOf(entry: HistoryEntry, result: CheckInResult, trip: TripRecord, index: number, profile: Profile | null): ForestPlant {
   const options = visualOptions(result, profile)
-  const start = trip.start ?? result.start
-  const goal = trip.goal ?? result.destination.point
+  const start = result.start
+  const goal = result.destination.point
   const stored = trip.plant
   const look = stored
     ? { branching: stored.branching, open: stored.open, bloom: stored.bloom, leafSize: stored.leafSize }
@@ -107,8 +116,12 @@ export function forestPlants(entries: HistoryEntry[], profile: Profile | null): 
   const out: ForestPlant[] = []
   const results = new Map<string, CheckInResult>()
   for (const e of entries) {
-    results.set(e.id, resultOf(e))
-    e.trips.forEach((t, i) => out.push(plantOf(e, t, i, profile)))
+    e.trips.forEach((t, i) => {
+      const result = resultOfTrip(e, t)
+      const plant = plantOf(e, result, t, i, profile)
+      results.set(plant.id, result)
+      out.push(plant)
+    })
   }
   out.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
   // Trips saved before 9 Dec 2026 could share a seed (one per person, or per
@@ -118,7 +131,7 @@ export function forestPlants(entries: HistoryEntry[], profile: Profile | null): 
     if (used.has(p.seed)) p.seed = seedFrom(`${p.seed}|${p.id}`)
     used.add(p.seed)
     // Its own shape: the whole check-in, varied by the plant's seed.
-    const result = results.get(p.id.slice(0, p.id.lastIndexOf('#')))
+    const result = results.get(p.id)
     if (result) p.form = plantForm(result, profile, p.seed, p.shape, p.efficiency)
   }
   // The wood grows with every trip.
@@ -134,12 +147,12 @@ export function forestPlants(entries: HistoryEntry[], profile: Profile | null): 
 
 /** The forest's mist: the picture values of the newest trip's destination sound B. */
 export function forestAir(entries: HistoryEntry[], profile: Profile | null): ForestAir | null {
-  let newest: { entry: HistoryEntry; at: string } | null = null
+  let newest: { entry: HistoryEntry; trip: TripRecord } | null = null
   for (const entry of entries) {
-    for (const { at } of entry.trips) if (!newest || at > newest.at) newest = { entry, at }
+    for (const trip of entry.trips) if (!newest || trip.at > newest.trip.at) newest = { entry, trip }
   }
   if (!newest) return null
-  const { forestMist, forestMistDrift, forestMistGlow } = visualFromScape(buildScapes(resultOf(newest.entry), profile).b)
+  const { forestMist, forestMistDrift, forestMistGlow } = visualFromScape(buildScapes(resultOfTrip(newest.entry, newest.trip), profile).b)
   return { forestMist, forestMistDrift, forestMistGlow }
 }
 
